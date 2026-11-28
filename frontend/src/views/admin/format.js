@@ -60,6 +60,11 @@ export function describeEvent(e) {
     case 'lot.updated':
       parts.push(changesText(d.changes))
       break
+    case 'lot.images_changed': {
+      const delta = [d.added ? `добавлено ${d.added}` : '', d.removed ? `удалено ${d.removed}` : ''].filter(Boolean).join(', ')
+      parts.push(title, `фото: ${d.total}`, delta || 'порядок изменён', d.status === 'pending' ? 'лот возвращён на модерацию' : '')
+      break
+    }
     case 'lot.approved':
       parts.push(title, d.immediate ? 'аукцион начался сразу' : d.startsAt ? `старт ${when(d.startsAt)}` : '')
       break

@@ -262,9 +262,13 @@
   align-items: start;
 }
 
-.lot-admin-layout img.lot-admin-image {
+.lot-admin-gallery {
+  min-width: 0;
+}
+
+.lot-admin-gallery .lot-image {
   width: 100%;
-  border-radius: var(--radius);
+  max-height: 60vh;
   object-fit: cover;
   aspect-ratio: 1;
 }

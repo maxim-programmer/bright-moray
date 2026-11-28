@@ -17,7 +17,7 @@ defineProps({
 <template>
   <router-link :to="'/lots/' + lot.id" class="card">
     <div class="card-image">
-      <img :src="lot.image" :alt="lot.title" loading="lazy" />
+      <img :src="lot.thumb || lot.image" :alt="lot.title" loading="lazy" />
       <span v-if="getStatus(lot) !== 'active'" class="badge" :class="getStatus(lot)">
         {{ getStatusText(lot) }}
       </span>

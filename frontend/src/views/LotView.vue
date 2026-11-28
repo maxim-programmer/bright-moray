@@ -2,9 +2,12 @@
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import LotCard from '../components/LotCard.vue'
+import Gallery from '../components/Gallery.vue'
+import PhotoEditor from '../components/PhotoEditor.vue'
 import { api } from '../api'
 import { realtime, subscribeLot } from '../realtime'
 import { isLive } from '../status'
+import { fromImages, isChanged, releasePreviews, uploadAll } from '../photos'
 import {
   state,
   getStatusText,
@@ -63,6 +66,11 @@ const antiSnipeHint = computed(() => {
     `Anti-snipe: ставка в последние ${formatDuration(a.windowMs)} продлевает аукцион ` +
     `на ${formatDuration(a.extendMs)}.`
   )
+})
+// Фото лота; у старых лотов, пришедших без списка, это одно главное фото
+const galleryImages = computed(() => {
+  if (!lot.value) return []
+  return lot.value.images?.length ? lot.value.images : [{ url: lot.value.image, thumb: lot.value.thumb }]
 })
 const hasBids = computed(() => lot.value && lot.value.bidsCount > 0)
 const isOwner = computed(() => state.user && lot.value && lot.value.authorId === state.user.id)
@@ -294,6 +302,68 @@ async function cancel() {
   }
 }
 
+/* --- Фото лота (автор, пока аукцион не начался) --- */
+
+// То же правило проверяет сервер (409 locked); здесь только решаем, показывать ли кнопку
+const canEditPhotos = computed(() => isOwner.value && ['pending', 'approved', 'rejected'].includes(status.value))
+const PHOTO_WARNINGS = {
+  pending: 'Лот на модерации: изменения применятся сразу, заявка останется в очереди.',
+  approved: 'Лот одобрен и ждёт начала. После сохранения он вернётся на модерацию, а запланированное время начала сбросится.',
+  rejected: 'После сохранения лот снова уйдёт на модерацию.'
+}
+const photoWarning = computed(() => PHOTO_WARNINGS[status.value] || '')
+const editingPhotos = ref(false)
+const photoDraft = ref([])
+const photoBusy = ref(false)
+const photoError = ref('')
+const photoDone = ref('')
+const photoChanged = computed(() => isChanged(photoDraft.value, galleryImages.value))
+
+function startPhotoEdit() {
+  photoError.value = ''
+  photoDone.value = ''
+  photoDraft.value = fromImages(galleryImages.value)
+  editingPhotos.value = true
+}
+
+function stopPhotoEdit() {
+  releasePreviews(photoDraft.value)
+  photoDraft.value = []
+  editingPhotos.value = false
+}
+
+async function savePhotos() {
+  if (photoBusy.value || !photoDraft.value.length) return
+  photoError.value = ''
+  photoBusy.value = true
+  const before = lot.value.status
+  try {
+    // новые файлы грузим сейчас; уже загруженные при повторной попытке заново не отправляются
+    const urls = await uploadAll(photoDraft.value, api.uploadImage)
+    const updated = await api.setLotImages(lot.value.id, urls)
+    version++ // запоздавшие ответы поллинга не должны затереть свежий лот
+    lot.value = updated
+    stopPhotoEdit()
+    photoDone.value = updated.status !== before ? 'Фото сохранены. Лот отправлен на повторную модерацию.' : 'Фото сохранены.'
+  } catch (e) {
+    photoError.value = e.status === 413 && e.code === 'error' ? 'Картинка больше 5 МБ' : handleApiError(e)
+    if (e.status === 409 && e.code === 'locked') {
+      // аукцион успел начаться: менять уже нельзя, показываем актуальное состояние
+      stopPhotoEdit()
+      refresh().catch(() => {})
+    }
+  } finally {
+    photoBusy.value = false
+  }
+}
+
+// статус лота мог измениться, пока открыт редактор (модератор одобрил, аукцион начался): закрываем его
+watch(canEditPhotos, (can) => {
+  if (!can && editingPhotos.value) stopPhotoEdit()
+})
+
+onUnmounted(() => releasePreviews(photoDraft.value))
+
 async function openRandom() {
   error.value = ''
   try {
@@ -334,7 +404,27 @@ async function openRandom() {
 
     <div class="lot-layout">
       <div class="lot-left">
-        <img class="lot-image" :src="lot.image" :alt="lot.title" />
+        <Gallery :images="galleryImages" :alt="lot.title" />
+
+        <!-- Автор лота меняет фото, пока аукцион не начался -->
+        <div v-if="canEditPhotos || photoDone" class="photo-edit">
+          <template v-if="canEditPhotos && !editingPhotos">
+            <button class="button light small" type="button" @click="startPhotoEdit">Изменить фото</button>
+          </template>
+          <template v-else-if="canEditPhotos && editingPhotos">
+            <PhotoEditor v-model="photoDraft" :disabled="photoBusy" />
+            <p class="muted small">{{ photoWarning }}</p>
+            <div class="photo-actions">
+              <button class="button small" type="button" :disabled="photoBusy || !photoChanged || !photoDraft.length" @click="savePhotos">
+                {{ photoBusy ? 'Сохраняем…' : 'Сохранить фото' }}
+              </button>
+              <button class="button light small" type="button" :disabled="photoBusy" @click="stopPhotoEdit">Отмена</button>
+            </div>
+          </template>
+          <div v-if="photoError" class="error small">{{ photoError }}</div>
+          <div v-if="photoDone" class="success small">{{ photoDone }}</div>
+        </div>
+
         <h2 class="lot-section-title">Описание</h2>
         <p class="description">{{ lot.description }}</p>
       </div>

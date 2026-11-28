@@ -1,15 +1,15 @@
 <script setup>
 import { ref, computed, watch, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
+import PhotoEditor from '../components/PhotoEditor.vue'
 import { api } from '../api'
 import { state, getCategory, handleApiError } from '../store'
+import { uploadAll, releasePreviews } from '../photos'
 
 const router = useRouter()
 const title = ref('')
 const description = ref('')
-const file = ref(null)
-const preview = ref('') // blob:-ссылка только для превью, на сервер уходит url из /api/uploads
-const fileName = ref('')
+const photos = ref([]) // выбранные файлы; на сервер они уходят только при отправке формы
 const startPrice = ref('')
 const step = ref('')
 const hours = ref('')
@@ -20,19 +20,7 @@ watch(category, () => (subcategory.value = ''))
 const error = ref('')
 const busy = ref(false)
 
-function setPreview(url) {
-  if (preview.value) URL.revokeObjectURL(preview.value)
-  preview.value = url
-}
-onUnmounted(() => setPreview(''))
-
-// Файл грузим только при отправке формы, чтобы на сервере не копились неиспользованные картинки
-function onFileChange(event) {
-  const selected = event.target.files[0]
-  file.value = selected || null
-  setPreview(selected ? URL.createObjectURL(selected) : '')
-  fileName.value = selected ? selected.name : ''
-}
+onUnmounted(() => releasePreviews(photos.value))
 
 async function submit() {
   if (busy.value) return
@@ -41,8 +29,12 @@ async function submit() {
   const stepValue = Number(step.value)
   const hoursValue = Number(hours.value)
 
-  if (!title.value || !description.value || !category.value || !subcategory.value || !file.value || !startPrice.value || !step.value || !hours.value) {
+  if (!title.value || !description.value || !category.value || !subcategory.value || !startPrice.value || !step.value || !hours.value) {
     error.value = 'Заполните все поля'
+    return
+  }
+  if (!photos.value.length) {
+    error.value = 'Добавьте хотя бы одно фото'
     return
   }
   if (price <= 0 || stepValue <= 0) {
@@ -56,17 +48,20 @@ async function submit() {
 
   busy.value = true
   try {
-    const { url } = await api.uploadImage(file.value)
+    // файлы грузим только сейчас, чтобы на сервере не копились неиспользованные картинки;
+    // уже загруженные не отправляются повторно, если создание лота не удалось и форму отправляют снова
+    const images = await uploadAll(photos.value, api.uploadImage)
     const lot = await api.createLot({
       title: title.value,
       description: description.value,
-      image: url,
+      images,
       category: category.value,
       subcategory: subcategory.value,
       startPrice: price,
       step: stepValue,
       hours: hoursValue
     })
+    releasePreviews(photos.value)
     router.push('/lots/' + lot.id)
   } catch (e) {
     // слишком большой файл nginx может отклонить сам, без JSON-ответа от бэкенда
@@ -106,13 +101,8 @@ async function submit() {
     </div>
     <p v-if="!state.categories.length" class="muted small">Категории пока не добавлены — их заполняет администратор.</p>
     <div class="field">
-      Фотография
-      <label class="file-box">
-        <input type="file" accept="image/*" @change="onFileChange" />
-        <img v-if="preview" :src="preview" class="preview" alt="Предпросмотр" />
-        <span v-else class="file-hint">Нажмите, чтобы выбрать фото</span>
-        <span v-if="fileName" class="muted">{{ fileName }}</span>
-      </label>
+      Фотографии
+      <PhotoEditor v-model="photos" :disabled="busy" />
     </div>
     <div class="field-row">
       <label class="field">

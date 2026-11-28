@@ -2,6 +2,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Pagination from '../../components/Pagination.vue'
+import Gallery from '../../components/Gallery.vue'
 import ReasonDialog from '../../components/admin/ReasonDialog.vue'
 import ApproveDialog from '../../components/admin/ApproveDialog.vue'
 import { vStack } from '../../components/admin/stackTable'
@@ -16,6 +17,8 @@ const router = useRouter()
 const id = computed(() => Number(route.params.id))
 
 const lot = ref(null)
+// все фото лота: модератор должен видеть каждое, а не только главное
+const photos = computed(() => (lot.value?.images?.length ? lot.value.images : lot.value ? [{ url: lot.value.image, thumb: lot.value.thumb }] : []))
 const author = ref(null)
 const notFound = ref(false)
 const events = ref([])
@@ -156,7 +159,7 @@ onMounted(async () => {
   <template v-else>
     <div class="admin-card">
       <div class="lot-admin-layout">
-        <img class="lot-admin-image" :src="lot.image" :alt="lot.title" />
+        <Gallery class="lot-admin-gallery" :images="photos" :alt="lot.title" />
         <div>
           <h2>
             {{ lot.title }}

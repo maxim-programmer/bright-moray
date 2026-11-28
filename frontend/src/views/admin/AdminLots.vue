@@ -140,7 +140,7 @@ watch(
       </thead>
       <tbody>
         <tr v-for="l in lots" :key="l.id">
-          <td><img class="thumb" :src="l.image" :alt="l.title" loading="lazy" /></td>
+          <td><img class="thumb" :src="l.thumb || l.image" :alt="l.title" loading="lazy" /></td>
           <td>{{ l.id }}</td>
           <td><router-link :to="'/admin/lots/' + l.id" class="admin-link">{{ l.title }}</router-link></td>
           <td><router-link :to="'/admin/users/' + l.authorId" class="admin-link">{{ l.authorUsername }}</router-link></td>

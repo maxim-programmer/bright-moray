@@ -91,7 +91,7 @@ async function exit() {
         <ul v-else class="mini-list">
           <li v-for="lot in myLots" :key="lot.id">
             <router-link :to="'/lots/' + lot.id" class="mini-lot">
-              <img :src="lot.image" :alt="lot.title" loading="lazy" />
+              <img :src="lot.thumb || lot.image" :alt="lot.title" loading="lazy" />
               <div class="mini-body">
                 <div class="mini-title">{{ lot.title }}</div>
                 <div class="mini-sub">
@@ -123,7 +123,7 @@ async function exit() {
         <ul v-else class="mini-list">
           <li v-for="lot in myBidLots" :key="lot.id">
             <router-link :to="'/lots/' + lot.id" class="mini-lot">
-              <img :src="lot.image" :alt="lot.title" loading="lazy" />
+              <img :src="lot.thumb || lot.image" :alt="lot.title" loading="lazy" />
               <div class="mini-body">
                 <div class="mini-title">{{ lot.title }}</div>
                 <div class="mini-sub">

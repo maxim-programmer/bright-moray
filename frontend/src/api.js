@@ -173,13 +173,17 @@ export const api = {
   bids: (id) => request('GET', `/api/lots/${id}/bids`),
   placeBid: (id, amount) => request('POST', `/api/lots/${id}/bids`, { amount }), // { bid, lot }
 
-  // Создание лота — два шага: сначала картинка, потом сам лот с полученным url
+  // Фото лота: сначала каждый файл грузится отдельно (сервер делает ресайз и миниатюру),
+  // затем лот создаётся (или набор фото сохраняется) со списком полученных url
   uploadImage: (file) => {
     const form = new FormData()
     form.append('file', file)
-    return request('POST', '/api/uploads', form) // { url }
+    return request('POST', '/api/uploads', form) // { url, thumb }
   },
-  createLot: (data) => request('POST', '/api/lots', data)
+  createLot: (data) => request('POST', '/api/lots', data), // data.images — от 1 до 5 url, первый главный
+  // Автор задаёт полный набор фото (порядок важен, первое — главное). Пока аукцион не начался
+  // (pending, rejected, approved); одобренный или отклонённый лот возвращается на модерацию.
+  setLotImages: (id, images) => request('PUT', `/api/lots/${id}/images`, { images }) // → Lot
 }
 
 // Админ-панель (/api/admin/*, только роль admin). Списки постраничные: { <ключ>, total, page, pageSize, totalPages }.
