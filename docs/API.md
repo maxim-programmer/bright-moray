@@ -65,9 +65,14 @@
 | GET | `/me/bids` | `[Lot]` — лоты, где я ставил; `myMaxBid` — моя максимальная ставка |
 
 ## Лоты
-`Lot = { id, title, description, image, category, subcategory, authorId, authorUsername, dormId, startPrice,
-step, currentPrice, minBid, bidsCount, leaderId|null, myMaxBid, createdAt, endsAt, status, contact?,
+`Lot = { id, title, description, image, thumb, images?, category, subcategory, authorId, authorUsername, dormId,
+startPrice, step, currentPrice, minBid, bidsCount, leaderId|null, myMaxBid, createdAt, endsAt, status, contact?,
 durationSec, startsAt|null, hidden?, moderationReason? }`
+
+* `image` — главное фото (полный размер), `thumb` — его миниатюра для каталога и списков. `images` —
+  `[{ id, url, thumb }]` все фото по порядку (первое главное, до 5); приходит только в ответах по одному лоту
+  (`GET /lots/{id}`, `POST /lots`, `PUT /lots/{id}/images`, админские `GET`/`PUT /admin/lots/{id}`), в списках его нет.
+  У лотов, созданных до появления нескольких фото, одно фото; миниатюры у него нет, `thumb` равен `image`.
 
 * `status`: `pending | approved | rejected | active | finished | cancelled` (`active` уже с учётом `endsAt`).
   Жизненный цикл: новый лот → `pending` (ждёт администратора) → `approved` (одобрен, ждёт назначенного
@@ -96,14 +101,39 @@ durationSec, startsAt|null, hidden?, moderationReason? }`
 `title_asc`, `title_desc`, `bids`. Поиск `q` — по названию и описанию без учёта регистра.
 
 ### Создание лота — два шага
-1. `POST /api/uploads` (multipart, поле `file`, JPEG/PNG/GIF/WebP до 5 МБ, тип определяется по содержимому) → `201 { url: "/uploads/<имя>" }`.
-2. `POST /api/lots` `{ title, description, image: <url из шага 1>, category, subcategory, startPrice, step, hours }`.
+1. `POST /api/uploads` (multipart, поле `file`) — по одному запросу на каждое фото → `201 { url: "/uploads/<имя>.jpg", thumb: "/uploads/<имя>_t.jpg" }`.
+   Проверяется всё сразу: размер до 5 МБ, тип по содержимому (JPEG/PNG/GIF/WebP), расширение имени и заявленный
+   `Content-Type` не должны противоречить содержимому (415 `bad_type`), не больше 36 мегапикселей (413), файл должен
+   открываться как картинка (422 `bad_image`). Сервер перекодирует картинку: основное фото до 1600 px по длинной
+   стороне и миниатюра до 640 px, оба JPEG; поворот по EXIF применяется, метаданные (в том числе геолокация)
+   удаляются, прозрачность заливается белым, у GIF берётся первый кадр. Не больше 40 загрузок за 10 минут на
+   пользователя (429 `rate_limited`). Файлы лежат на диске (`UPLOAD_DIR`, в docker — том `uploads_data`), в БД только пути.
+2. `POST /api/lots` `{ title, description, images: [<url из шага 1>, …], category, subcategory, startPrice, step, hours }` —
+   от 1 до 5 фото, первое главное. Старое поле `image` (одно фото) принимается как `images` из одного элемента.
+   Один и тот же файл нельзя использовать в двух лотах (409 `image_in_use`).
 
 Лимиты: название ≤300, описание ≤5000, стартовая цена 1…100 000 000, подкатегория должна принадлежать категории.
 Локальные `blob:`-ссылки не принимаются. Границы **шага** и **длительности** задаёт администратор
 (`GET /admin/settings`; по умолчанию шаг ≥ 1 ₽, `hours` от 1 минуты (0.0167) до 720 (30 дней)).
 `hours` можно не передавать — тогда берётся время автозавершения по умолчанию (1 сутки, если не менялось).
 Явный `hours: 0` — ошибка валидации.
+
+### Фото лота: изменение автором
+`PUT /api/lots/{id}/images` `{ images: [url, …] }` → `200 Lot`. Автор задаёт полный набор фото: порядок списка
+становится порядком галереи, первое — главное. Так делается всё: добавить (новый url из `POST /api/uploads`),
+удалить (убрать из списка), переставить, выбрать главное (поставить первым). Если список совпал с текущим, ничего
+не меняется. От 1 до 5 фото. Файлы убранных фото удаляются с диска (с небольшой задержкой, если их не использует другой лот).
+
+| Статус лота | Что происходит |
+|---|---|
+| `pending` | фото меняются, лот остаётся на модерации |
+| `rejected` | фото меняются, лот возвращается в `pending`, причина отказа и решение модератора сбрасываются |
+| `approved` | фото меняются, лот возвращается в `pending`, запланированный старт (`startsAt`) сбрасывается: администратор одобряет заново |
+| `active`, `finished`, `cancelled` | нельзя: 409 `locked` |
+
+Проверка на сервере, под блокировкой лота, поэтому аукцион не успеет начаться между проверкой и записью.
+Менять фото может только автор: чужой лот, который ещё не опубликован, отвечает 404, чужой опубликованный — 403.
+В журнал пишется событие `lot.images_changed` (`{ title, total, added, removed, previousStatus, status? }`).
 
 ## Ставки
 | Метод | Путь | Описание |
@@ -209,9 +239,9 @@ lotsCount, bidsCount, lastActivity }`.
 | GET | `/admin/lots/{id}` | `{ lot, author }`; `lot` с `moderationReason`, `moderatedBy`, `moderatedAt` |
 | POST | `/admin/lots/{id}/approve` | `{ startsAt? }` — только `pending`. Без `startsAt` (или в прошлом) аукцион начинается сразу (`active`), иначе лот становится `approved` и стартует сам в назначенное время (до года вперёд). Срок отсчитывается от фактического старта |
 | POST | `/admin/lots/{id}/reject` | `{ reason }` — только `pending` → `rejected` |
-| PUT | `/admin/lots/{id}` | Редактирование: любые из `title`, `description`, `image`, `category`+`subcategory` (только вместе), `startPrice`, `step`, `hours` → `{ lot, changed }`. Цена, шаг и длительность — только пока аукцион не начался (иначе 409 `locked`). Правила те же, что при создании, включая настройки |
+| PUT | `/admin/lots/{id}` | Редактирование: любые из `title`, `description`, `image` (заменяет главное фото; url из `POST /api/uploads`, остальные фото не трогает), `category`+`subcategory` (только вместе), `startPrice`, `step`, `hours` → `{ lot, changed }`. Цена, шаг и длительность — только пока аукцион не начался (иначе 409 `locked`). Правила те же, что при создании, включая настройки |
 | POST | `/admin/lots/{id}/unpublish` | `{ reason }` — принудительное снятие с публикации: лот скрывается из публичного доступа (`hidden`); идущий или ожидающий старта аукцион отменяется (`cancelled`) |
-| DELETE | `/admin/lots/{id}` | `{ reason }` — безвозвратное удаление вместе со ставками; история остаётся в журнале |
+| DELETE | `/admin/lots/{id}` | `{ reason }` — безвозвратное удаление вместе со ставками и файлами фото; история остаётся в журнале |
 | GET | `/admin/lots/{id}/history` | История изменений лота (события без ставок; работает и для удалённого лота) → `{ events, … }` |
 
 ### Аукционы
@@ -233,7 +263,7 @@ lotsCount, bidsCount, lastActivity }`.
 | GET | `/admin/events` | Журнал, новые первыми. Фильтры: `userId` (субъект или исполнитель), `lotId`, `type` (точный тип или группа с точкой: `lot.`), `byAdmin=true` (действия администраторов), `from`, `to` → `{ events, … }` |
 | GET | `/admin/events/types` | `{ types: [{ type, label }], groups: [{ type, label }] }` для фильтра |
 
-Типы: `user.registered`, `user.login`, `user.blocked`, `user.unblocked`, `lot.created`, `lot.updated`, `lot.approved`,
+Типы: `user.registered`, `user.login`, `user.blocked`, `user.unblocked`, `lot.created`, `lot.updated`, `lot.images_changed`, `lot.approved`,
 `lot.rejected`, `lot.unpublished`, `lot.deleted`, `lot.cancelled`, `bid.placed`, `bid.removed`, `auction.started`,
 `auction.finished`, `auction.force_finished`, `auction.cancelled`, `auction.annulled`, `auction.dispute_resolved`,
 `settings.updated`, `category.*`, `subcategory.*`, `dorm.*`, `admin.cli_*`. Завершение аукциона по сроку
