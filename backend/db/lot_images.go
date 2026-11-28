@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"database/sql"
+	"errors"
 
 	"auction/model"
 )
@@ -33,6 +34,25 @@ func lotImages(ctx context.Context, qr rowsQuerier, lotID int64) ([]model.LotIma
 		list = append(list, im)
 	}
 	return list, rows.Err()
+}
+
+// LotImages возвращает фото лота по порядку. Для лота без записей в lot_images
+// (создан в обход приложения) это его главное фото из таблицы lots.
+func (q *Queries) LotImages(ctx context.Context, lotID int64) ([]model.LotImage, error) {
+	list, err := lotImages(ctx, q.db, lotID)
+	if err != nil || len(list) > 0 {
+		return list, err
+	}
+	var im model.LotImage
+	err = q.db.QueryRowContext(ctx,
+		`SELECT image, COALESCE(NULLIF(image_thumb, ''), image) FROM lots WHERE id = $1`, lotID).Scan(&im.URL, &im.Thumb)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return []model.LotImage{im}, nil
 }
 
 // imageInUse: файл уже прикреплён к какому-то лоту (как фото или как миниатюра).
@@ -138,6 +158,20 @@ func (q *Queries) SetLotImages(ctx context.Context, userID, lotID int64, want []
 	cur, err := lotImages(ctx, tx, lotID)
 	if err != nil {
 		return res, err
+	}
+	if len(cur) == 0 {
+		// у лота нет записей в lot_images (создан в обход приложения): главное фото берём из самого лота
+		var im model.LotImage
+		if err := tx.QueryRowContext(ctx,
+			`SELECT image, COALESCE(NULLIF(image_thumb, ''), image) FROM lots WHERE id = $1`, lotID).Scan(&im.URL, &im.Thumb); err != nil {
+			return res, err
+		}
+		if err := tx.QueryRowContext(ctx,
+			`INSERT INTO lot_images (lot_id, path, thumb_path, position) VALUES ($1, $2, $3, 0) RETURNING id`,
+			lotID, im.URL, im.Thumb).Scan(&im.ID); err != nil {
+			return res, err
+		}
+		cur = []model.LotImage{im}
 	}
 	byURL := make(map[string]model.LotImage, len(cur))
 	for _, c := range cur {

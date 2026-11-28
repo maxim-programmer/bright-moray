@@ -22,26 +22,34 @@ var (
 	imageRe  = regexp.MustCompile(`^/uploads/[a-f0-9]{32}(_t)?\.(jpg|png|gif|webp)$`)
 )
 
-// resolveImages превращает присланные клиентом url в фото лота. Для новых загрузок миниатюра
-// выводится из имени файла, оба файла должны существовать. Url старого формата возвращаются
-// без миниатюры: их можно использовать только там, где фото уже прикреплено к лоту.
+// resolveImages превращает присланные клиентом url в фото лота.
+//
+// Url вида /uploads/<32 hex>.jpg с существующими файлом и миниатюрой <32 hex>_t.jpg — свежая загрузка:
+// возвращается с миниатюрой. Всё остальное возвращается без неё, и тогда фото годится только
+// там, где оно уже прикреплено к лоту: это проверяет БД (SetLotImages). Так бывает со старыми фото:
+// их загрузила версия сервера без миниатюр, а имя <32 hex>.jpg у старых и новых файлов одинаковое,
+// так что по имени их не различить (миниатюры у них нет, её роль играет сам файл).
+//
+// attached — url фото, уже прикреплённых к этому лоту (nil — лота ещё нет). Такое фото не
+// считается ошибкой, даже если файла миниатюры нет: оно остаётся как было.
 // Второе значение — текст ошибки валидации (пусто, если всё хорошо).
-func (h *Handler) resolveImages(urls []string) ([]model.LotImage, string) {
+func (h *Handler) resolveImages(urls []string, attached map[string]bool) ([]model.LotImage, string) {
 	out := make([]model.LotImage, 0, len(urls))
 	for _, u := range urls {
-		if m := uploadRe.FindStringSubmatch(u); m != nil {
-			im := model.LotImage{URL: u, Thumb: uploadsURL + m[1] + thumbSuffix + ".jpg"}
-			if !h.uploadExists(im.URL) || !h.uploadExists(im.Thumb) {
-				return nil, "Картинка не найдена на сервере, загрузите её заново"
-			}
-			out = append(out, im)
-			continue
-		}
-		if imageRe.MatchString(u) {
+		m := uploadRe.FindStringSubmatch(u)
+		if m == nil {
 			out = append(out, model.LotImage{URL: u})
 			continue
 		}
-		return nil, "Сначала загрузите картинку через /api/uploads"
+		im := model.LotImage{URL: u, Thumb: uploadsURL + m[1] + thumbSuffix + ".jpg"}
+		switch {
+		case h.uploadExists(im.URL) && h.uploadExists(im.Thumb):
+			out = append(out, im)
+		case attached[u]:
+			out = append(out, model.LotImage{URL: u})
+		default:
+			return nil, "Картинка не найдена на сервере, загрузите её заново"
+		}
 	}
 	return out, ""
 }
@@ -111,7 +119,16 @@ func (h *Handler) SetLotImages(w http.ResponseWriter, r *http.Request, uid int64
 		bad(fmt.Sprintf("Нужно от 1 до %d фото", model.MaxLotImages))
 		return
 	}
-	want, msg := h.resolveImages(req.Images)
+	cur, err := h.q.LotImages(r.Context(), id)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	attached := make(map[string]bool, len(cur))
+	for _, im := range cur {
+		attached[im.URL] = true
+	}
+	want, msg := h.resolveImages(req.Images, attached)
 	if msg != "" {
 		bad(msg)
 		return

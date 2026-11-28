@@ -230,7 +230,7 @@ func (h *Handler) AdminEditLot(w http.ResponseWriter, r *http.Request, adminID i
 		}
 	}
 	if req.Image != nil {
-		refs, msg := h.resolveImages([]string{*req.Image})
+		refs, msg := h.resolveImages([]string{*req.Image}, nil)
 		if msg == "" && refs[0].Thumb == "" { // только свежая загрузка: у неё есть миниатюра
 			msg = "Картинка должна быть загружена через /api/uploads"
 		}

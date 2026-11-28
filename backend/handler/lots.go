@@ -144,7 +144,7 @@ func (h *Handler) CreateLot(w http.ResponseWriter, r *http.Request, uid int64) {
 		bad("Подкатегория не принадлежит выбранной категории")
 		return
 	}
-	images, msg := h.resolveImages(req.Images)
+	images, msg := h.resolveImages(req.Images, nil)
 	if msg == "" {
 		for i, im := range images {
 			if im.Thumb == "" { // у нового лота допустимы только свежие загрузки
