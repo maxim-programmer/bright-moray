@@ -9,6 +9,7 @@ const (
 
 	EvLotCreated     = "lot.created"
 	EvLotUpdated     = "lot.updated"
+	EvLotImages      = "lot.images_changed" // автор изменил фото (добавил, удалил, поменял порядок)
 	EvLotApproved    = "lot.approved"
 	EvLotRejected    = "lot.rejected"
 	EvLotUnpublished = "lot.unpublished"
@@ -50,6 +51,7 @@ var EventLabels = []struct{ Type, Label string }{
 	{EvUserUnblocked, "Пользователь разблокирован"},
 	{EvLotCreated, "Лот создан"},
 	{EvLotUpdated, "Лот изменён"},
+	{EvLotImages, "Фото лота изменены"},
 	{EvLotApproved, "Лот одобрен"},
 	{EvLotRejected, "Лот отклонён"},
 	{EvLotUnpublished, "Лот снят с публикации"},

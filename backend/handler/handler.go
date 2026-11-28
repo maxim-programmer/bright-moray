@@ -26,8 +26,10 @@ type Handler struct {
 	cfg       config.Config
 	jwt       *auth.JWT // access-токены
 	loginRate *limiter
-	hub       *live.Hub // WebSocket-рассылка, таймеры завершения, Anti-snipe
-	log       *zap.Logger
+	// загрузка картинок нагружает процессор (перекодирование): ограничиваем по пользователю
+	uploadRate *limiter
+	hub        *live.Hub // WebSocket-рассылка, таймеры завершения, Anti-snipe
+	log        *zap.Logger
 	// хеш-пустышка: сравниваем с ним, когда пользователь не найден,
 	// чтобы время ответа не выдавало существование никнейма
 	dummyHash []byte
@@ -58,11 +60,12 @@ func New(q *db.Queries, cfg config.Config, opts ...Option) *Handler {
 		panic(err)
 	}
 	h := &Handler{
-		q:         q,
-		cfg:       cfg,
-		jwt:       jwt,
-		loginRate: newLimiter(10, 5*time.Minute),
-		dummyHash: mustHash("dummy-password"),
+		q:          q,
+		cfg:        cfg,
+		jwt:        jwt,
+		loginRate:  newLimiter(10, 5*time.Minute),
+		uploadRate: newLimiter(40, 10*time.Minute),
+		dummyHash:  mustHash("dummy-password"),
 	}
 	for _, o := range opts {
 		o(h)
@@ -234,6 +237,7 @@ func SetupRoutes(mux *http.ServeMux, h *Handler) {
 	mux.HandleFunc("GET /api/lots/{id}/similar", h.SimilarLots)
 	mux.HandleFunc("GET /api/lots/{id}/bids", h.GetLotBids)
 	mux.HandleFunc("POST /api/lots/{id}/bids", h.authed(h.PlaceBid))
+	mux.HandleFunc("PUT /api/lots/{id}/images", h.authed(h.SetLotImages))
 
 	mux.HandleFunc("POST /api/uploads", h.authed(h.Upload))
 	mux.HandleFunc("GET /uploads/{name}", h.ServeUpload)

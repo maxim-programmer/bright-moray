@@ -209,7 +209,7 @@ func (q *Queries) UnpublishLot(ctx context.Context, adminID, lotID int64, reason
 
 // DeleteResult — итог удаления лота.
 type DeleteResult struct {
-	Image string // файл картинки остаётся на диске: им может пользоваться только этот лот
+	Images []model.LotImage // фото удалённого лота: их файлы больше не нужны
 }
 
 // DeleteLot безвозвратно удаляет лот (и его ставки) при нарушении правил.
@@ -230,7 +230,10 @@ func (q *Queries) DeleteLot(ctx context.Context, adminID, lotID int64, reason st
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM bids WHERE lot_id = $1`, lotID).Scan(&bids); err != nil {
 		return res, err
 	}
-	if err := tx.QueryRowContext(ctx, `DELETE FROM lots WHERE id = $1 RETURNING image`, lotID).Scan(&res.Image); err != nil {
+	if res.Images, err = lotImages(ctx, tx, lotID); err != nil {
+		return res, err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM lots WHERE id = $1`, lotID); err != nil { // lot_images удаляются каскадом
 		return res, mapErr(err)
 	}
 	if err := insertEvent(ctx, tx, EventInput{
@@ -243,39 +246,50 @@ func (q *Queries) DeleteLot(ctx context.Context, adminID, lotID int64, reason st
 }
 
 // LotEdit — изменения лота администратором; nil — поле не меняется.
+//
+// Image заменяет главное фото (URL и миниатюра — из загрузки через POST /api/uploads);
+// остальные фото лота не затрагиваются. Автор меняет набор фото сам, через SetLotImages.
 type LotEdit struct {
-	Title, Description, Image, Category, Subcategory *string
-	StartPrice, Step                                 *int
-	DurationSec                                      *int64
+	Title, Description, Category, Subcategory *string
+	Image                                     *model.LotImage
+	StartPrice, Step                          *int
+	DurationSec                               *int64
+}
+
+// EditResult — итог EditLot.
+type EditResult struct {
+	Lot     model.Lot
+	Changed bool             // false — присланные значения совпали с текущими
+	Removed []model.LotImage // заменённое главное фото: его файлы больше не нужны
 }
 
 // EditLot применяет изменения и записывает в журнал, что именно изменилось (старое и новое значение).
 // Цену, шаг и длительность можно менять только до начала аукциона: у идущего аукциона они
 // уже участвуют в расчёте ставок. Возвращает обновлённый лот и признак «что-то изменилось».
-func (q *Queries) EditLot(ctx context.Context, adminID, lotID int64, e LotEdit) (model.Lot, bool, error) {
+func (q *Queries) EditLot(ctx context.Context, adminID, lotID int64, e LotEdit) (EditResult, error) {
 	tx, err := q.db.BeginTx(ctx, nil)
 	if err != nil {
-		return model.Lot{}, false, err
+		return EditResult{}, err
 	}
 	defer tx.Rollback()
 
 	var cur struct {
-		title, desc, image, cat, sub string
-		price, step                  int
-		dur                          int64
-		author                       int64
-		status                       string
+		title, desc, image, thumb, cat, sub string
+		price, step                         int
+		dur                                 int64
+		author                              int64
+		status                              string
 	}
 	err = tx.QueryRowContext(ctx, `
-		SELECT title, description, image, category_id, subcategory_id, start_price, step, `+durationExpr+`, author_id, status
+		SELECT title, description, image, COALESCE(NULLIF(image_thumb, ''), image), category_id, subcategory_id, start_price, step, `+durationExpr+`, author_id, status
 		FROM lots WHERE id = $1 FOR UPDATE`, lotID).
-		Scan(&cur.title, &cur.desc, &cur.image, &cur.cat, &cur.sub, &cur.price, &cur.step, &cur.dur, &cur.author, &cur.status)
+		Scan(&cur.title, &cur.desc, &cur.image, &cur.thumb, &cur.cat, &cur.sub, &cur.price, &cur.step, &cur.dur, &cur.author, &cur.status)
 	if err != nil {
-		return model.Lot{}, false, mapErr(err)
+		return EditResult{}, mapErr(err)
 	}
 	notStarted := cur.status == model.StatusPending || cur.status == model.StatusApproved || cur.status == model.StatusRejected
 	if (e.StartPrice != nil || e.Step != nil || e.DurationSec != nil) && !notStarted {
-		return model.Lot{}, false, model.Errf(409, "locked", "Цену, шаг и длительность нельзя менять после начала аукциона")
+		return EditResult{}, model.Errf(409, "locked", "Цену, шаг и длительность нельзя менять после начала аукциона")
 	}
 
 	changes := map[string]any{}
@@ -293,9 +307,11 @@ func (q *Queries) EditLot(ctx context.Context, adminID, lotID int64, e LotEdit) 
 		changes["description"] = map[string]any{"from": cur.desc, "to": *e.Description}
 		set("description", *e.Description)
 	}
-	if e.Image != nil && *e.Image != cur.image {
-		changes["image"] = map[string]any{"from": cur.image, "to": *e.Image}
-		set("image", *e.Image)
+	swapImage := e.Image != nil && e.Image.URL != cur.image
+	if swapImage {
+		changes["image"] = map[string]any{"from": cur.image, "to": e.Image.URL}
+		set("image", e.Image.URL)
+		set("image_thumb", e.Image.Thumb)
 	}
 	newCat, newSub := cur.cat, cur.sub
 	if e.Category != nil {
@@ -331,23 +347,33 @@ func (q *Queries) EditLot(ctx context.Context, adminID, lotID int64, e LotEdit) 
 	}
 	if len(sets) == 0 {
 		lot, err := q.getLotRaw(ctx, 0, lotID)
-		return lot, false, err
+		return EditResult{Lot: lot}, err
 	}
 	all := append([]any{lotID}, args...)
 	if _, err := tx.ExecContext(ctx, `UPDATE lots SET `+strings.Join(sets, ", ")+` WHERE id = $1`, all...); err != nil {
-		return model.Lot{}, false, mapErr(err)
+		return EditResult{}, mapErr(err)
+	}
+	var removed []model.LotImage
+	if swapImage { // главное фото в lot_images заменяется вместе с колонками lots
+		if _, err := tx.ExecContext(ctx, `DELETE FROM lot_images WHERE lot_id = $1 AND position = 0`, lotID); err != nil {
+			return EditResult{}, err
+		}
+		if err := insertImages(ctx, tx, lotID, 0, []model.LotImage{*e.Image}); err != nil {
+			return EditResult{}, err
+		}
+		removed = []model.LotImage{{URL: cur.image, Thumb: cur.thumb}}
 	}
 	if err := insertEvent(ctx, tx, EventInput{
 		Type: model.EvLotUpdated, UserID: cur.author, ActorID: adminID, LotID: lotID, ByAdmin: true,
 		Details: map[string]any{"changes": changes},
 	}); err != nil {
-		return model.Lot{}, false, err
+		return EditResult{}, err
 	}
 	if err := tx.Commit(); err != nil {
-		return model.Lot{}, false, err
+		return EditResult{}, err
 	}
 	lot, err := q.getLotRaw(ctx, 0, lotID)
-	return lot, true, err
+	return EditResult{Lot: lot, Changed: true, Removed: removed}, err
 }
 
 /* ---------- аукционы ---------- */

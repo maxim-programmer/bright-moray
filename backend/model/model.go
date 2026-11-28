@@ -59,11 +59,23 @@ type Contact struct {
 	Telegram string `json:"telegram"`
 }
 
+// MaxLotImages — сколько фото можно прикрепить к одному лоту.
+const MaxLotImages = 5
+
+// LotImage — фото лота: полноразмерная картинка и миниатюра для каталога (url вида /uploads/<имя>).
+// ID — идентификатор записи; у только что загруженного, ещё не сохранённого фото он 0.
+type LotImage struct {
+	ID    int64  `json:"id"`
+	URL   string `json:"url"`
+	Thumb string `json:"thumb"`
+}
+
 type Lot struct {
 	ID             int64    `json:"id"`
 	Title          string   `json:"title"`
 	Description    string   `json:"description"`
-	Image          string   `json:"image"`
+	Image          string   `json:"image"` // главное фото (полный размер)
+	Thumb          string   `json:"thumb"` // его миниатюра для каталога
 	Category       string   `json:"category"`
 	Subcategory    string   `json:"subcategory"`
 	AuthorID       int64    `json:"authorId"`
@@ -80,6 +92,8 @@ type Lot struct {
 	EndsAt         int64    `json:"endsAt"`
 	Status         string   `json:"status"` // pending | approved | rejected | active | finished | cancelled (active — уже с учётом ends_at)
 	Contact        *Contact `json:"contact,omitempty"`
+	// Все фото по порядку (первое — главное). Есть только в ответах по одному лоту, в списках — нет.
+	Images []LotImage `json:"images,omitempty"`
 
 	// Модерация. Причину (отказа, снятия, отмены) видят автор лота и администраторы.
 	DurationSec      int64  `json:"durationSec"`      // заявленная длительность аукциона

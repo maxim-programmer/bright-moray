@@ -5,8 +5,8 @@ import (
 	"auction/logging"
 	"auction/model"
 	"errors"
+	"fmt"
 	"net/http"
-	"regexp"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -19,8 +19,6 @@ const (
 	maxHours = 24 * 30
 	minHours = 1.0 / 60
 )
-
-var imageRe = regexp.MustCompile(`^/uploads/[a-f0-9]{32}\.(jpg|png|gif|webp)$`)
 
 func atoi(s string) int {
 	n, _ := strconv.Atoi(s)
@@ -77,7 +75,10 @@ func (h *Handler) ListLots(w http.ResponseWriter, r *http.Request) {
 type createLotReq struct {
 	Title       string `json:"title"`
 	Description string `json:"description"`
-	Image       string `json:"image"` // url из POST /api/uploads
+	// Images — от 1 до 5 url из POST /api/uploads; первое фото главное.
+	Images []string `json:"images"`
+	// Image — устаревший вариант для одного фото; то же, что images из одного элемента.
+	Image       string `json:"image"`
 	Category    string `json:"category"`
 	Subcategory string `json:"subcategory"`
 	StartPrice  int    `json:"startPrice"`
@@ -94,6 +95,9 @@ func (h *Handler) CreateLot(w http.ResponseWriter, r *http.Request, uid int64) {
 	}
 	req.Title = strings.TrimSpace(req.Title)
 	req.Description = strings.TrimSpace(req.Description)
+	if len(req.Images) == 0 && req.Image != "" {
+		req.Images = []string{req.Image}
+	}
 
 	bad := func(msg string) { writeError(w, http.StatusBadRequest, "validation", msg) }
 	settings, err := h.settings(r.Context())
@@ -106,8 +110,7 @@ func (h *Handler) CreateLot(w http.ResponseWriter, r *http.Request, uid int64) {
 		hours = *req.Hours
 	}
 	switch {
-	case req.Title == "" || req.Description == "" || req.Image == "" ||
-		req.Category == "" || req.Subcategory == "":
+	case req.Title == "" || req.Description == "" || req.Category == "" || req.Subcategory == "":
 		bad("Заполните все поля")
 		return
 	case utf8.RuneCountInString(req.Title) > 300:
@@ -116,8 +119,11 @@ func (h *Handler) CreateLot(w http.ResponseWriter, r *http.Request, uid int64) {
 	case utf8.RuneCountInString(req.Description) > 5000:
 		bad("Описание не длиннее 5000 символов")
 		return
-	case !imageRe.MatchString(req.Image):
-		bad("Сначала загрузите картинку через /api/uploads")
+	case len(req.Images) == 0:
+		bad("Добавьте хотя бы одно фото")
+		return
+	case len(req.Images) > model.MaxLotImages:
+		bad(fmt.Sprintf("Не больше %d фото", model.MaxLotImages))
 		return
 	case req.StartPrice < 1 || req.StartPrice > maxPrice:
 		bad("Стартовая цена: от 1 до 100 000 000")
@@ -138,9 +144,27 @@ func (h *Handler) CreateLot(w http.ResponseWriter, r *http.Request, uid int64) {
 		bad("Подкатегория не принадлежит выбранной категории")
 		return
 	}
+	images, msg := h.resolveImages(req.Images)
+	if msg == "" {
+		for i, im := range images {
+			if im.Thumb == "" { // у нового лота допустимы только свежие загрузки
+				msg = "Сначала загрузите картинку через /api/uploads"
+				break
+			}
+			for _, other := range images[:i] {
+				if other.URL == im.URL {
+					msg = "Одно и то же фото указано дважды"
+				}
+			}
+		}
+	}
+	if msg != "" {
+		bad(msg)
+		return
+	}
 
 	lot, err := h.q.CreateLot(r.Context(), uid, db.NewLot{
-		Title: req.Title, Description: req.Description, Image: req.Image,
+		Title: req.Title, Description: req.Description, Images: images,
 		Category: req.Category, Subcategory: req.Subcategory,
 		StartPrice: req.StartPrice, Step: req.Step, Hours: hours,
 	})

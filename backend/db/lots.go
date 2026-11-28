@@ -33,7 +33,7 @@ const lotFromFull = lotFromBase + `
 LEFT JOIN LATERAL (SELECT COUNT(*) AS n FROM bids WHERE lot_id = l.id) cnt ON true
 LEFT JOIN LATERAL (SELECT MAX(amount) AS amount FROM bids WHERE lot_id = l.id AND user_id = $1) mine ON true`
 
-const lotSelect = `SELECT l.id, l.title, l.description, l.image, l.category_id, l.subcategory_id,
+const lotSelect = `SELECT l.id, l.title, l.description, l.image, COALESCE(NULLIF(l.image_thumb, ''), l.image), l.category_id, l.subcategory_id,
 	l.author_id, au.username, COALESCE(au.dorm_id, 0), l.start_price, l.step,
 	` + curPrice + `, cnt.n, top.user_id, COALESCE(mine.amount, 0),
 	l.created_at, l.ends_at, ` + effStatus + `,
@@ -45,7 +45,7 @@ func scanLot(row interface{ Scan(...any) error }) (model.Lot, error) {
 	var leader, moderatedBy sql.NullInt64
 	var created, ends time.Time
 	var startsAt, moderatedAt sql.NullTime
-	err := row.Scan(&l.ID, &l.Title, &l.Description, &l.Image, &l.Category, &l.Subcategory,
+	err := row.Scan(&l.ID, &l.Title, &l.Description, &l.Image, &l.Thumb, &l.Category, &l.Subcategory,
 		&l.AuthorID, &l.AuthorUsername, &l.DormID, &l.StartPrice, &l.Step,
 		&l.CurrentPrice, &l.BidsCount, &leader, &l.MyMaxBid,
 		&created, &ends, &l.Status,
@@ -277,13 +277,21 @@ func (q *Queries) getLotRaw(ctx context.Context, viewer, id int64) (model.Lot, e
 			}
 		}
 	}
+	if l.Images, err = lotImages(ctx, q.db, id); err != nil {
+		return l, err
+	}
+	if len(l.Images) == 0 { // на случай лота без записей в lot_images
+		l.Images = []model.LotImage{{URL: l.Image, Thumb: l.Thumb}}
+	}
 	return l, nil
 }
 
+// NewLot — данные новой заявки. Images — от 1 до model.MaxLotImages фото по порядку, первое главное.
 type NewLot struct {
-	Title, Description, Image, Category, Subcategory string
-	StartPrice, Step                                 int
-	Hours                                            float64
+	Title, Description, Category, Subcategory string
+	Images                                    []model.LotImage
+	StartPrice, Step                          int
+	Hours                                     float64
 }
 
 // CreateLot создаёт заявку на лот: он получает статус pending и попадает в публичный каталог
@@ -300,19 +308,27 @@ func (q *Queries) CreateLot(ctx context.Context, authorID int64, n NewLot) (mode
 	}
 	defer tx.Rollback()
 
+	if len(n.Images) < 1 || len(n.Images) > model.MaxLotImages {
+		return model.Lot{}, model.Errf(400, "validation", "Нужно от 1 до %d фото", model.MaxLotImages)
+	}
+	main := n.Images[0]
+
 	var id int64
 	err = tx.QueryRowContext(ctx,
-		`INSERT INTO lots (title, description, image, category_id, subcategory_id, author_id, start_price, step,
+		`INSERT INTO lots (title, description, image, image_thumb, category_id, subcategory_id, author_id, start_price, step,
 		                   status, duration_seconds, ends_at)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pending', $9, clock_timestamp() + make_interval(secs => $10::float8))
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'pending', $10, clock_timestamp() + make_interval(secs => $11::float8))
 		 RETURNING id`,
-		n.Title, n.Description, n.Image, n.Category, n.Subcategory, authorID, n.StartPrice, n.Step, durSec, float64(durSec)).Scan(&id)
+		n.Title, n.Description, main.URL, main.Thumb, n.Category, n.Subcategory, authorID, n.StartPrice, n.Step, durSec, float64(durSec)).Scan(&id)
 	if err != nil {
 		return model.Lot{}, mapErr(err)
 	}
+	if err := insertImages(ctx, tx, id, 0, n.Images); err != nil {
+		return model.Lot{}, err
+	}
 	if err := insertEvent(ctx, tx, EventInput{
 		Type: model.EvLotCreated, UserID: authorID, ActorID: authorID, LotID: id,
-		Details: map[string]any{"title": n.Title, "startPrice": n.StartPrice, "step": n.Step, "durationSec": durSec},
+		Details: map[string]any{"title": n.Title, "startPrice": n.StartPrice, "step": n.Step, "durationSec": durSec, "images": len(n.Images)},
 	}); err != nil {
 		return model.Lot{}, err
 	}

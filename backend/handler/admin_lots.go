@@ -174,10 +174,12 @@ func (h *Handler) AdminDeleteLot(w http.ResponseWriter, r *http.Request, adminID
 	if !ok {
 		return
 	}
-	if _, err := h.q.DeleteLot(r.Context(), adminID, id, reason); err != nil {
+	res, err := h.q.DeleteLot(r.Context(), adminID, id, reason)
+	if err != nil {
 		fail(w, r, err)
 		return
 	}
+	h.removeUploads(res.Images) // файлы фото удалённого лота
 	h.hub.LotRemoved(id)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
@@ -185,7 +187,7 @@ func (h *Handler) AdminDeleteLot(w http.ResponseWriter, r *http.Request, adminID
 type editLotReq struct {
 	Title       *string  `json:"title"`
 	Description *string  `json:"description"`
-	Image       *string  `json:"image"`
+	Image       *string  `json:"image"` // заменяет главное фото; остальные не трогает
 	Category    *string  `json:"category"`
 	Subcategory *string  `json:"subcategory"`
 	StartPrice  *int     `json:"startPrice"`
@@ -207,7 +209,7 @@ func (h *Handler) AdminEditLot(w http.ResponseWriter, r *http.Request, adminID i
 	bad := func(msg string) { writeError(w, http.StatusBadRequest, "validation", msg) }
 
 	e := db.LotEdit{
-		Title: req.Title, Description: req.Description, Image: req.Image,
+		Title: req.Title, Description: req.Description,
 		Category: req.Category, Subcategory: req.Subcategory,
 		StartPrice: req.StartPrice, Step: req.Step,
 	}
@@ -227,9 +229,16 @@ func (h *Handler) AdminEditLot(w http.ResponseWriter, r *http.Request, adminID i
 			return
 		}
 	}
-	if e.Image != nil && !imageRe.MatchString(*e.Image) {
-		bad("Картинка должна быть загружена через /api/uploads")
-		return
+	if req.Image != nil {
+		refs, msg := h.resolveImages([]string{*req.Image})
+		if msg == "" && refs[0].Thumb == "" { // только свежая загрузка: у неё есть миниатюра
+			msg = "Картинка должна быть загружена через /api/uploads"
+		}
+		if msg != "" {
+			bad(msg)
+			return
+		}
+		e.Image = &refs[0]
 	}
 	if (e.Category != nil) != (e.Subcategory != nil) && e.Category != nil {
 		bad("Укажите подкатегорию вместе с категорией")
@@ -260,7 +269,7 @@ func (h *Handler) AdminEditLot(w http.ResponseWriter, r *http.Request, adminID i
 		e.DurationSec = &sec
 	}
 
-	lot, changed, err := h.q.EditLot(r.Context(), adminID, id, e)
+	res, err := h.q.EditLot(r.Context(), adminID, id, e)
 	switch {
 	case errors.Is(err, db.ErrBadRef):
 		bad("Подкатегория не принадлежит выбранной категории")
@@ -269,7 +278,8 @@ func (h *Handler) AdminEditLot(w http.ResponseWriter, r *http.Request, adminID i
 		fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"lot": lot, "changed": changed})
+	h.removeUploads(res.Removed) // заменённое главное фото
+	writeJSON(w, http.StatusOK, map[string]any{"lot": res.Lot, "changed": res.Changed})
 }
 
 func (h *Handler) respondAdminLot(w http.ResponseWriter, r *http.Request, id int64) {
