@@ -14,7 +14,17 @@ const FIELD_LABELS = {
   maxDurationMinutes: 'макс. длительность, мин',
   defaultDurationMinutes: 'длительность по умолчанию, мин',
   antiSnipeWindowSec: 'окно продления, с',
-  antiSnipeExtendSec: 'продление, с'
+  antiSnipeExtendSec: 'продление, с',
+  moderationMinAuctions: 'модерация: порог аукционов',
+  moderationLotsPerHour: 'модерация: лотов в час'
+}
+
+// Решение о модерации нового лота (поле moderation события lot.created)
+const MODERATION_LABELS = {
+  new_user: 'на модерацию: новичок',
+  burst: 'на модерацию: много лотов за час',
+  admin: 'без модерации: администратор',
+  trusted: 'без модерации: проверка пройдена'
 }
 
 const money = (n) => Number(n).toLocaleString('ru-RU') + ' ₽'
@@ -55,7 +65,7 @@ export function describeEvent(e) {
       parts.push(title, reason)
       break
     case 'lot.created':
-      parts.push(title, d.startPrice != null ? `старт ${money(d.startPrice)}` : '')
+      parts.push(title, d.startPrice != null ? `старт ${money(d.startPrice)}` : '', MODERATION_LABELS[d.moderation] || '')
       break
     case 'lot.updated':
       parts.push(changesText(d.changes))
@@ -66,7 +76,7 @@ export function describeEvent(e) {
       break
     }
     case 'lot.approved':
-      parts.push(title, d.immediate ? 'аукцион начался сразу' : d.startsAt ? `старт ${when(d.startsAt)}` : '')
+      parts.push(title, d.auto ? 'опубликован автоматически' : '', d.immediate ? 'аукцион начался сразу' : d.startsAt ? `старт ${when(d.startsAt)}` : '')
       break
     case 'bid.placed':
       parts.push(money(d.amount), d.extended ? 'аукцион продлён' : '')

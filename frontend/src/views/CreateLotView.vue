@@ -118,8 +118,11 @@ async function submit() {
       Длительность аукциона, часов
       <input v-model="hours" type="number" min="1" />
     </label>
-    <p class="muted small">Лот сначала проверит администратор: аукцион начнётся после одобрения.</p>
+    <p class="muted small">
+      Лоты новых пользователей и при слишком частом создании сначала проверяет администратор: аукцион начнётся после
+      одобрения. Остальные лоты публикуются сразу.
+    </p>
     <div v-if="error" class="error">{{ error }}</div>
-    <button class="button" type="submit" :disabled="busy">{{ busy ? 'Загрузка…' : 'Отправить на модерацию' }}</button>
+    <button class="button" type="submit" :disabled="busy">{{ busy ? 'Загрузка…' : 'Создать лот' }}</button>
   </form>
 </template>

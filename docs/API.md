@@ -75,8 +75,9 @@ durationSec, startsAt|null, hidden?, moderationReason? }`
   У лотов, созданных до появления нескольких фото, одно фото; миниатюры у него нет, `thumb` равен `image`.
 
 * `status`: `pending | approved | rejected | active | finished | cancelled` (`active` уже с учётом `endsAt`).
-  Жизненный цикл: новый лот → `pending` (ждёт администратора) → `approved` (одобрен, ждёт назначенного
-  начала) или сразу `active` → `finished`; `rejected` — отклонён; `cancelled` — отменён автором или администратором.
+  Жизненный цикл: новый лот → `pending` (ждёт администратора; только у новичков и при подозрительной активности,
+  см. «Модерацию при создании») или сразу `active` → `finished`; `pending` → `approved` (одобрен, ждёт назначенного
+  начала) или сразу `active`; `rejected` — отклонён; `cancelled` — отменён автором или администратором.
   Публично (каталог, `GET /lots/{id}`, ставки) видны только `active`, `finished` и `cancelled`, не снятые с публикации.
   Лот в статусах `pending`, `approved`, `rejected` или снятый с публикации (`hidden`) видят только автор, администратор и
   пользователи, уже делавшие на него ставки; для остальных — `404`. «Мои лоты» (`/me/lots`) показывают все статусы.
@@ -92,7 +93,7 @@ durationSec, startsAt|null, hidden?, moderationReason? }`
 |---|---|---|
 | GET | `/lots` | Каталог (только опубликованные лоты). Query: `category`, `sub`, `q`, `status` (`active` по умолчанию, `finished`, `all`), `sort`, `priceMin`, `priceMax`, `dormId`, `page`. → `{ lots, page, totalPages, total }`, 20 на страницу |
 | GET | `/lots/{id}` | Один лот |
-| POST | `/lots` | Подать заявку на лот (сессия) → 201 `Lot` со статусом `pending`; аукцион начнётся после одобрения администратором |
+| POST | `/lots` | Создать лот (сессия) → 201 `Lot`: `pending` (заявка на модерацию; аукцион начнётся после одобрения администратором) или сразу `active`, если модерация не требуется |
 | DELETE | `/lots/{id}` | Отменить: только автор, только активный и **без ставок** → `Lot` |
 | GET | `/lots/{id}/similar` | До 4 активных лотов той же категории |
 | GET | `/lots/random` | `{ id }` случайного активного (`category`, `sub` опционально), `{ id: null }` если нет |
@@ -117,6 +118,19 @@ durationSec, startsAt|null, hidden?, moderationReason? }`
 (`GET /admin/settings`; по умолчанию шаг ≥ 1 ₽, `hours` от 1 минуты (0.0167) до 720 (30 дней)).
 `hours` можно не передавать — тогда берётся время автозавершения по умолчанию (1 сутки, если не менялось).
 Явный `hours: 0` — ошибка валидации.
+
+### Модерация при создании
+Лот уходит на модерацию (`pending`) только в двух случаях; параметры задаёт администратор (`moderationMinAuctions`, `moderationLotsPerHour`
+в `/admin/settings`):
+* **новичок** — автор провёл меньше `moderationMinAuctions` аукционов (считаются завершённые лоты автора, не снятые с публикации);
+* **подозрительная активность** — новый лот у автора `moderationLotsPerHour`-й или дальше за последний час (считая новый;
+  учитываются все созданные лоты, в том числе отклонённые и удалённые).
+
+Значение 0 выключает соответствующий признак; если выключены оба, модерации нет. Лимит в час 1 отправляет на проверку каждый лот.
+Лоты администраторов не модерируются. Остальные лоты получают статус `active` сразу при создании (`startsAt` = момент создания,
+`endsAt` = старт + длительность). Решение пишется в журнал: `lot.created` (`moderation`: `new_user`, `burst`, `admin`, `trusted`), а при
+публикации без модерации ещё `lot.approved` (`auto: true`, без исполнителя) и `auction.started`.
+Клиенту достаточно смотреть на `status` в ответе `POST /lots`.
 
 ### Фото лота: изменение автором
 `PUT /api/lots/{id}/images` `{ images: [url, …] }` → `200 Lot`. Автор задаёт полный набор фото: порядок списка
@@ -289,10 +303,12 @@ topUsers: [{ id, username, name, lots, bids, score }], activeWindowDefault, from
 | GET | `/admin/settings` | `{ settings, defaults }` |
 | PUT | `/admin/settings` | Любые из полей `settings`; остальные не меняются → `{ settings, defaults }` |
 
-`settings = { minBidStep, minDurationMinutes, maxDurationMinutes, defaultDurationMinutes, antiSnipeWindowSec, antiSnipeExtendSec }`:
+`settings = { minBidStep, minDurationMinutes, maxDurationMinutes, defaultDurationMinutes, antiSnipeWindowSec, antiSnipeExtendSec,
+moderationMinAuctions, moderationLotsPerHour }`:
 минимальный шаг ставки (₽); минимальная и максимальная длительность аукциона; время автоматического завершения по
 умолчанию (длительность, если автор не указал `hours`); правила продления при ставке в последние минуты (окно и
-продление, 0 в окне — выключено). Должно выполняться `min ≤ default ≤ max`. Настройки действуют на новые лоты и
+продление, 0 в окне — выключено); правила модерации новых лотов (порог аукционов для новичков, 0…100 000, по умолчанию 3, и лотов за час,
+0…1 000, по умолчанию 5; 0 — признак выключен). Должно выполняться `min ≤ default ≤ max`. Настройки действуют на новые лоты и
 следующие ставки; уже созданные лоты не пересчитываются. Пока администратор ничего не менял, действуют значения
 по умолчанию (продление — из `ANTI_SNIPE_*`).
 
