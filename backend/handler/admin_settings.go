@@ -29,11 +29,14 @@ type settingsReq struct {
 	DefaultDurationMinutes *int `json:"defaultDurationMinutes"`
 	AntiSnipeWindowSec     *int `json:"antiSnipeWindowSec"`
 	AntiSnipeExtendSec     *int `json:"antiSnipeExtendSec"`
+	ModerationMinAuctions  *int `json:"moderationMinAuctions"`
+	ModerationLotsPerHour  *int `json:"moderationLotsPerHour"`
 }
 
 // AdminUpdateSettings меняет присланные настройки; остальные остаются прежними.
 // Изменения действуют на новые лоты и ставки, уже идущие аукционы не пересчитываются
-// (правила продления применяются к следующей ставке).
+// (правила продления применяются к следующей ставке, правила модерации — к следующему лоту;
+// лоты, уже стоящие в очереди модерации, остаются в ней).
 func (h *Handler) AdminUpdateSettings(w http.ResponseWriter, r *http.Request, adminID int64) {
 	var req settingsReq
 	if !decode(w, r, &req) {
@@ -58,6 +61,8 @@ func (h *Handler) AdminUpdateSettings(w http.ResponseWriter, r *http.Request, ad
 	apply("defaultDurationMinutes", &next.DefaultDurationMinutes, req.DefaultDurationMinutes)
 	apply("antiSnipeWindowSec", &next.AntiSnipeWindowSec, req.AntiSnipeWindowSec)
 	apply("antiSnipeExtendSec", &next.AntiSnipeExtendSec, req.AntiSnipeExtendSec)
+	apply("moderationMinAuctions", &next.ModerationMinAuctions, req.ModerationMinAuctions)
+	apply("moderationLotsPerHour", &next.ModerationLotsPerHour, req.ModerationLotsPerHour)
 	if msg := next.Validate(); msg != "" {
 		writeError(w, http.StatusBadRequest, "validation", msg)
 		return

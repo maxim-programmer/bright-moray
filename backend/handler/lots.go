@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"go.uber.org/zap"
@@ -167,13 +168,24 @@ func (h *Handler) CreateLot(w http.ResponseWriter, r *http.Request, uid int64) {
 		Title: req.Title, Description: req.Description, Images: images,
 		Category: req.Category, Subcategory: req.Subcategory,
 		StartPrice: req.StartPrice, Step: req.Step, Hours: hours,
+		Moderation: db.ModerationPolicy{
+			MinAuctions:    settings.ModerationMinAuctions,
+			MaxLotsPerHour: settings.ModerationLotsPerHour,
+		},
 	})
 	if err != nil {
 		fail(w, r, err)
 		return
 	}
-	// Лот ждёт модерации (pending): таймер завершения появится, когда аукцион начнётся.
-	logging.FromContext(r.Context(), logging.ComponentHandler).Info("lot created", zap.Int64("lot_id", lot.ID))
+	// Лот либо ждёт модерации (pending): таймер завершения появится, когда аукцион начнётся, —
+	// либо прошёл проверку автоматически и уже active: таймер ставим сразу.
+	lg := logging.FromContext(r.Context(), logging.ComponentHandler)
+	if lot.Status == model.StatusActive {
+		h.hub.LotCreated(lot.ID, time.UnixMilli(lot.EndsAt))
+		lg.Info("lot created and published without moderation", zap.Int64("lot_id", lot.ID))
+	} else {
+		lg.Info("lot created", zap.Int64("lot_id", lot.ID))
+	}
 	writeJSON(w, http.StatusCreated, lot)
 }
 

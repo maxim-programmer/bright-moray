@@ -13,6 +13,8 @@ const (
 	keyDefaultDurationMin = "default_duration_minutes"
 	keyAntiSnipeWindow    = "anti_snipe_window_sec"
 	keyAntiSnipeExtend    = "anti_snipe_extend_sec"
+	keyModerationAuctions = "moderation_min_auctions"
+	keyModerationLots     = "moderation_lots_per_hour"
 )
 
 // GetSettings возвращает действующие настройки: значения администратора поверх defaults.
@@ -42,6 +44,10 @@ func (q *Queries) GetSettings(ctx context.Context, defaults model.Settings) (mod
 			s.AntiSnipeWindowSec = int(v)
 		case keyAntiSnipeExtend:
 			s.AntiSnipeExtendSec = int(v)
+		case keyModerationAuctions:
+			s.ModerationMinAuctions = int(v)
+		case keyModerationLots:
+			s.ModerationLotsPerHour = int(v)
 		}
 	}
 	return s, rows.Err()
@@ -61,6 +67,8 @@ func (q *Queries) SaveSettings(ctx context.Context, adminID int64, s model.Setti
 		keyDefaultDurationMin: s.DefaultDurationMinutes,
 		keyAntiSnipeWindow:    s.AntiSnipeWindowSec,
 		keyAntiSnipeExtend:    s.AntiSnipeExtendSec,
+		keyModerationAuctions: s.ModerationMinAuctions,
+		keyModerationLots:     s.ModerationLotsPerHour,
 	} {
 		if _, err := tx.ExecContext(ctx,
 			`INSERT INTO settings (key, value, updated_by) VALUES ($1, $2, $3)

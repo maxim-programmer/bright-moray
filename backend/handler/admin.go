@@ -103,6 +103,8 @@ func (h *Handler) defaultSettings() model.Settings {
 		DefaultDurationMinutes: model.DefaultDurationMin,
 		AntiSnipeWindowSec:     int(h.cfg.AntiSnipeWindow / time.Second),
 		AntiSnipeExtendSec:     int(h.cfg.AntiSnipeExtend / time.Second),
+		ModerationMinAuctions:  model.DefaultModerationMinAuctions,
+		ModerationLotsPerHour:  model.DefaultModerationLotsPerHour,
 	}
 }
 

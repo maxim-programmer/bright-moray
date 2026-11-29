@@ -67,6 +67,11 @@ type Settings struct {
 	DefaultDurationMinutes int `json:"defaultDurationMinutes"` // длительность, если автор её не указал (автозавершение)
 	AntiSnipeWindowSec     int `json:"antiSnipeWindowSec"`     // ставка в последние N секунд продлевает аукцион; 0 — выключено
 	AntiSnipeExtendSec     int `json:"antiSnipeExtendSec"`     // …так, чтобы до конца оставалось не меньше N секунд
+
+	// Модерация новых лотов. Лот уходит на проверку, только если автор — новичок или подозрительно
+	// активен; остальные лоты публикуются сразу. Администратор модерации не подвергается.
+	ModerationMinAuctions int `json:"moderationMinAuctions"` // новичок: проведено (завершено) аукционов меньше N; 0 — признак выключен
+	ModerationLotsPerHour int `json:"moderationLotsPerHour"` // K-й и каждый следующий лот за час (считая новый) — на проверку; 0 — признак выключен
 }
 
 // Границы значений настроек.
@@ -78,6 +83,11 @@ const (
 	DefaultMinMinutes  = 1
 	DefaultMaxMinutes  = 30 * 24 * 60
 	DefaultDurationMin = 24 * 60
+
+	MaxSettingModerationAuctions = 100_000
+	MaxSettingModerationLots     = 1_000
+	DefaultModerationMinAuctions = 3
+	DefaultModerationLotsPerHour = 5
 )
 
 // Validate проверяет согласованность настроек; возвращает текст ошибки или "".
@@ -98,6 +108,10 @@ func (s Settings) Validate() string {
 		return "Правила продления: от 0 до 86 400 секунд"
 	case s.AntiSnipeWindowSec > 0 && s.AntiSnipeExtendSec == 0:
 		return "Укажите, на сколько секунд продлевать аукцион, или отключите продление (окно = 0)"
+	case s.ModerationMinAuctions < 0 || s.ModerationMinAuctions > MaxSettingModerationAuctions:
+		return "Модерация новичков: число аукционов от 0 до 100 000"
+	case s.ModerationLotsPerHour < 0 || s.ModerationLotsPerHour > MaxSettingModerationLots:
+		return "Модерация при частом создании: число лотов за час от 0 до 1 000"
 	}
 	return ""
 }

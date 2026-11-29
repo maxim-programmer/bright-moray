@@ -286,17 +286,50 @@ func (q *Queries) getLotRaw(ctx context.Context, viewer, id int64) (model.Lot, e
 	return l, nil
 }
 
+// ModerationPolicy — правила, по которым новый лот уходит на модерацию (значения задаёт администратор).
+// Ноль выключает соответствующий признак; если выключены оба, лоты публикуются без проверки.
+type ModerationPolicy struct {
+	MinAuctions    int // автор провёл меньше стольких аукционов — новичок
+	MaxLotsPerHour int // новый лот — K-й или дальше за последний час — подозрительная активность
+}
+
+// Причины решения о модерации (пишутся в журнал: lot.created, поле moderation).
+const (
+	ModerationNewUser = "new_user" // на модерацию: автор — новичок
+	ModerationBurst   = "burst"    // на модерацию: слишком много лотов за час
+	ModerationAdmin   = "admin"    // без модерации: автор — администратор
+	ModerationTrusted = "trusted"  // без модерации: проверка пройдена
+)
+
+// decide возвращает причину решения и признак «отправить на модерацию».
+// finished — сколько аукционов автор уже провёл, recent — сколько лотов создал за последний час
+// (без нового).
+func (p ModerationPolicy) decide(role string, finished, recent int) (string, bool) {
+	switch {
+	case role == model.RoleAdmin:
+		return ModerationAdmin, false
+	case p.MinAuctions > 0 && finished < p.MinAuctions:
+		return ModerationNewUser, true
+	case p.MaxLotsPerHour > 0 && recent+1 >= p.MaxLotsPerHour:
+		return ModerationBurst, true
+	}
+	return ModerationTrusted, false
+}
+
 // NewLot — данные новой заявки. Images — от 1 до model.MaxLotImages фото по порядку, первое главное.
 type NewLot struct {
 	Title, Description, Category, Subcategory string
 	Images                                    []model.LotImage
 	StartPrice, Step                          int
 	Hours                                     float64
+	Moderation                                ModerationPolicy
 }
 
-// CreateLot создаёт заявку на лот: он получает статус pending и попадает в публичный каталог
-// только после одобрения администратором. ends_at пока расчётный (создание + длительность);
-// настоящий срок аукцион получит в момент старта.
+// CreateLot создаёт лот. По правилам модерации он либо получает статус pending и попадает в публичный
+// каталог только после одобрения администратором (ends_at пока расчётный: создание + длительность,
+// настоящий срок аукцион получит в момент старта), либо сразу становится active — аукцион начинается
+// в момент создания. Решение принимается в той же транзакции под блокировкой строки автора, поэтому
+// параллельные запросы не обойдут лимит лотов в час.
 func (q *Queries) CreateLot(ctx context.Context, authorID int64, n NewLot) (model.Lot, error) {
 	durSec := int64(math.Round(n.Hours * 3600))
 	if durSec < 1 {
@@ -313,13 +346,41 @@ func (q *Queries) CreateLot(ctx context.Context, authorID int64, n NewLot) (mode
 	}
 	main := n.Images[0]
 
+	// Блокировка строки автора (NO KEY UPDATE не мешает внешним ключам и ставкам) сериализует
+	// одновременные создания лота одним пользователем: счётчик «за час» остаётся точным.
+	// Считаем по журналу, а не по таблице lots: удалённые и отклонённые лоты тоже были созданы.
+	var role string
+	var finished, recent int
+	err = tx.QueryRowContext(ctx, `
+		SELECT u.role,
+		       (SELECT COUNT(*) FROM lots
+		         WHERE author_id = u.id AND hidden = false
+		           AND (status = 'finished' OR (status = 'active' AND ends_at <= clock_timestamp()))),
+		       (SELECT COUNT(*) FROM events
+		         WHERE type = $2 AND user_id = u.id AND created_at > clock_timestamp() - interval '1 hour')
+		FROM users u WHERE u.id = $1
+		FOR NO KEY UPDATE OF u`, authorID, model.EvLotCreated).Scan(&role, &finished, &recent)
+	if err != nil {
+		return model.Lot{}, mapErr(err)
+	}
+	reason, moderate := n.Moderation.decide(role, finished, recent)
+	status := model.StatusActive
+	if moderate {
+		status = model.StatusPending
+	}
+
 	var id int64
+	var startsAt sql.NullTime
+	var endsAt time.Time
 	err = tx.QueryRowContext(ctx,
 		`INSERT INTO lots (title, description, image, image_thumb, category_id, subcategory_id, author_id, start_price, step,
-		                   status, duration_seconds, ends_at)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'pending', $10, clock_timestamp() + make_interval(secs => $11::float8))
-		 RETURNING id`,
-		n.Title, n.Description, main.URL, main.Thumb, n.Category, n.Subcategory, authorID, n.StartPrice, n.Step, durSec, float64(durSec)).Scan(&id)
+		                   status, duration_seconds, starts_at, ends_at)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::varchar, $11,
+		         CASE WHEN $10::varchar = 'active' THEN clock_timestamp() END,
+		         clock_timestamp() + make_interval(secs => $12::float8))
+		 RETURNING id, starts_at, ends_at`,
+		n.Title, n.Description, main.URL, main.Thumb, n.Category, n.Subcategory, authorID, n.StartPrice, n.Step,
+		status, durSec, float64(durSec)).Scan(&id, &startsAt, &endsAt)
 	if err != nil {
 		return model.Lot{}, mapErr(err)
 	}
@@ -328,9 +389,24 @@ func (q *Queries) CreateLot(ctx context.Context, authorID int64, n NewLot) (mode
 	}
 	if err := insertEvent(ctx, tx, EventInput{
 		Type: model.EvLotCreated, UserID: authorID, ActorID: authorID, LotID: id,
-		Details: map[string]any{"title": n.Title, "startPrice": n.StartPrice, "step": n.Step, "durationSec": durSec, "images": len(n.Images)},
+		Details: map[string]any{"title": n.Title, "startPrice": n.StartPrice, "step": n.Step, "durationSec": durSec,
+			"images": len(n.Images), "moderation": reason},
 	}); err != nil {
 		return model.Lot{}, err
+	}
+	if !moderate { // публикация без администратора: в журнале те же события, что и при одобрении
+		if err := insertEvent(ctx, tx, EventInput{
+			Type: model.EvLotApproved, UserID: authorID, LotID: id,
+			Details: map[string]any{"title": n.Title, "startsAt": ms(startsAt.Time), "immediate": true, "auto": true, "moderation": reason},
+		}); err != nil {
+			return model.Lot{}, err
+		}
+		if err := insertEvent(ctx, tx, EventInput{
+			Type: model.EvAuctionStarted, UserID: authorID, LotID: id,
+			Details: map[string]any{"title": n.Title, "endsAt": ms(endsAt), "auto": true},
+		}); err != nil {
+			return model.Lot{}, err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return model.Lot{}, err
