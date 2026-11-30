@@ -3,22 +3,16 @@ import { ref, onMounted } from 'vue'
 import { adminApi } from '../../api'
 import { state, reloadReferences, handleApiError } from '../../store'
 import ConfirmDialog from '../../components/admin/ConfirmDialog.vue'
-import { minutesText } from './format'
 import { useLoader, useAction } from './useAdmin'
 
-/* ---------- параметры аукциона ---------- */
+/* ---------- модерация новых лотов ----------
+   Шаг ставки, длительность и антиснайп здесь не настраиваются: их задаёт автор лота при создании. */
 
 const form = ref(null) // поля формы — строки, как в <input>
 const defaults = ref(null)
 const saved = ref('')
 
 const FIELDS = [
-  { key: 'minBidStep', label: 'Минимальный шаг ставки, ₽', hint: 'Автор не может задать шаг меньше этого' },
-  { key: 'minDurationMinutes', label: 'Минимальная длительность аукциона, мин', minutes: true },
-  { key: 'maxDurationMinutes', label: 'Максимальная длительность аукциона, мин', minutes: true },
-  { key: 'defaultDurationMinutes', label: 'Время автоматического завершения по умолчанию, мин', minutes: true, hint: 'Длительность, если автор её не указал' },
-  { key: 'antiSnipeWindowSec', label: 'Продление: окно в конце аукциона, сек', hint: 'Ставка в последние N секунд продлевает аукцион. 0 — выключено' },
-  { key: 'antiSnipeExtendSec', label: 'Продление: до конца остаётся, сек', hint: 'Новый конец = момент ставки + N секунд' },
   {
     key: 'moderationMinAuctions',
     label: 'Модерация: новичок — проведено аукционов меньше, шт',
@@ -153,7 +147,7 @@ onMounted(loadAll)
 
 <template>
   <section class="admin-section">
-    <h2>Параметры аукционов</h2>
+    <h2>Модерация новых лотов</h2>
     <div v-if="loadSettings.error.value" class="error">{{ loadSettings.error.value }}</div>
     <form v-if="form" class="admin-card" @submit.prevent="saveSettings">
       <div class="settings-grid">
@@ -161,14 +155,14 @@ onMounted(loadAll)
           {{ f.label }}
           <input v-model="form[f.key]" type="number" min="0" step="1" />
           <small>
-            <template v-if="f.minutes && Number(form[f.key]) > 0">≈ {{ minutesText(Number(form[f.key])) }}. </template>
             {{ f.hint }}
             <template v-if="defaults"> По умолчанию: {{ defaults[f.key] }}.</template>
           </small>
         </label>
       </div>
       <p class="muted small">
-        Настройки действуют на новые лоты и следующие ставки; уже созданные лоты не пересчитываются.
+        Настройки действуют на новые лоты. Шаг ставки, длительность и правила продления (антиснайп) администратор не
+        задаёт — их выбирает автор лота при создании.
       </p>
       <p class="muted small">
         Лот уходит на модерацию, если автор — новичок или создаёт лоты слишком часто; иначе аукцион начинается сразу.

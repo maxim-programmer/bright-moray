@@ -1759,3 +1759,71 @@ textarea {
   margin: 14px 0 0;
   font-size: 13px;
 }
+
+/* ================= Параметры аукциона ================= */
+
+.duration-input {
+  display: flex;
+  gap: 8px;
+}
+
+.duration-part {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 500;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.duration-part input {
+  min-width: 0;
+  padding: 10px 8px;
+  text-align: right;
+}
+
+.duration-input.invalid input {
+  border-color: var(--error);
+}
+
+.anti-snipe-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.check input {
+  width: auto;
+  margin: 0;
+}
+
+.params-group {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--page);
+}
+
+.params-group h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.params-group .field small,
+.params-group > small {
+  font-weight: 500;
+}

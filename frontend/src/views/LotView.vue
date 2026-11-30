@@ -7,6 +7,7 @@ import PhotoEditor from '../components/PhotoEditor.vue'
 import { api } from '../api'
 import { realtime, subscribeLot } from '../realtime'
 import { isLive } from '../status'
+import { formatDuration } from '../auctionParams'
 import { fromImages, isChanged, releasePreviews, uploadAll } from '../photos'
 import {
   state,
@@ -59,12 +60,13 @@ const notice = ref(null) // { text, kind } — «Время продлено», 
 const status = computed(() => (lot.value ? lot.value.status : ''))
 // Время вышло, а итог от сервера ещё не пришёл
 const awaitingResult = computed(() => status.value === 'active' && lot.value.endsAt <= state.now)
+// Правила продления задал автор лота: они хранятся в самом лоте (0 — продление выключено)
 const antiSnipeHint = computed(() => {
-  const a = realtime.antiSnipe
-  if (!a || !a.enabled || !a.windowMs || !a.extendMs) return ''
+  const l = lot.value
+  if (!l || !l.antiSnipeWindowSec || !l.antiSnipeExtendSec) return ''
   return (
-    `Anti-snipe: ставка в последние ${formatDuration(a.windowMs)} продлевает аукцион ` +
-    `на ${formatDuration(a.extendMs)}.`
+    `Антиснайп: ставка в последние ${formatDuration(l.antiSnipeWindowSec)} до конца ` +
+    `продлевает аукцион на ${formatDuration(l.antiSnipeExtendSec)}.`
   )
 })
 // Фото лота; у старых лотов, пришедших без списка, это одно главное фото
@@ -81,12 +83,6 @@ const leaderName = computed(() => {
   const bid = bids.value.find((b) => b.userId === lot.value.leaderId)
   return bid ? bid.username : '—'
 })
-
-function formatDuration(ms) {
-  const seconds = Math.round(ms / 1000)
-  if (seconds % 60 === 0) return seconds / 60 + ' мин'
-  return seconds + ' с'
-}
 
 /* --- Уведомления --- */
 

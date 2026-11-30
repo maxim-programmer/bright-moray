@@ -5,6 +5,9 @@ import Pagination from '../../components/Pagination.vue'
 import Gallery from '../../components/Gallery.vue'
 import ReasonDialog from '../../components/admin/ReasonDialog.vue'
 import ApproveDialog from '../../components/admin/ApproveDialog.vue'
+import DurationInput from '../../components/DurationInput.vue'
+import AntiSnipeFields from '../../components/AntiSnipeFields.vue'
+import { ANTI_SNIPE, DURATION, DURATION_UNITS, formatDuration, validateParams } from '../../auctionParams'
 import { vStack } from '../../components/admin/stackTable'
 import { adminApi } from '../../api'
 import { state, formatDate, formatMoney, getCategory, getSubcategory } from '../../store'
@@ -102,7 +105,11 @@ function startEdit() {
     subcategory: l.subcategory,
     startPrice: l.startPrice,
     step: l.step,
-    hours: Math.round((l.durationSec / 3600) * 100) / 100
+    // секунды; у лота без продления поля окна и продления пусты (серым — значения по умолчанию)
+    durationSec: l.durationSec,
+    antiSnipeWindow: l.antiSnipeWindowSec || null,
+    antiSnipeExtend: l.antiSnipeExtendSec || null,
+    antiSnipeOff: !l.antiSnipeWindowSec
   }
   editAction.error.value = ''
   editing.value = true
@@ -126,8 +133,26 @@ async function saveEdit() {
   if (notStarted.value) {
     if (Number(f.startPrice) !== l.startPrice) body.startPrice = Number(f.startPrice)
     if (Number(f.step) !== l.step) body.step = Number(f.step)
-    if (Math.round(Number(f.hours) * 3600) !== l.durationSec) body.hours = Number(f.hours)
+    if (f.durationSec !== l.durationSec) body.durationSec = f.durationSec
+    const winSec = f.antiSnipeOff ? 0 : f.antiSnipeWindow
+    const extSec = f.antiSnipeOff ? 0 : f.antiSnipeExtend
+    if (winSec !== l.antiSnipeWindowSec) body.antiSnipeWindowSec = winSec
+    if (extSec !== l.antiSnipeExtendSec) body.antiSnipeExtendSec = extSec
+    if (['step', 'durationSec', 'antiSnipeWindowSec', 'antiSnipeExtendSec'].some((k) => k in body)) {
+      // проверяем итоговый набор целиком: например, окно не должно стать длиннее новой длительности
+      const msg = validateParams({
+        step: Number(f.step),
+        durationSec: f.durationSec,
+        antiSnipeWindowSec: winSec,
+        antiSnipeExtendSec: extSec
+      })
+      if (msg) {
+        editAction.error.value = msg
+        return
+      }
+    }
   }
+  editAction.error.value = ''
   if (!Object.keys(body).length) {
     editing.value = false
     return
@@ -175,7 +200,14 @@ onMounted(async () => {
             <dt>Категория</dt><dd>{{ category?.name || lot.category }}<template v-if="sub"> · {{ sub.name }}</template></dd>
             <dt>Стартовая цена</dt><dd>{{ formatMoney(lot.startPrice) }}</dd>
             <dt>Шаг ставки</dt><dd>{{ formatMoney(lot.step) }}</dd>
-            <dt>Длительность</dt><dd>{{ Math.round((lot.durationSec / 3600) * 100) / 100 }} ч</dd>
+            <dt>Длительность</dt><dd>{{ formatDuration(lot.durationSec) }}</dd>
+            <dt>Антиснайп</dt>
+            <dd>
+              <template v-if="lot.antiSnipeWindowSec">
+                ставка в последние {{ formatDuration(lot.antiSnipeWindowSec) }} продлевает аукцион на {{ formatDuration(lot.antiSnipeExtendSec) }}
+              </template>
+              <template v-else>продление выключено</template>
+            </dd>
             <dt>Создан</dt><dd>{{ formatDate(lot.createdAt) }}</dd>
             <template v-if="lot.status === 'approved' && lot.startsAt">
               <dt>Начало аукциона</dt><dd>{{ formatDate(lot.startsAt) }}</dd>
@@ -242,9 +274,20 @@ onMounted(async () => {
             <label class="field">Стартовая цена, ₽<input v-model="form.startPrice" type="number" min="1" /></label>
             <label class="field">Шаг ставки, ₽<input v-model="form.step" type="number" min="1" /></label>
           </div>
-          <label class="field">Длительность аукциона, часов<input v-model="form.hours" type="number" min="0" step="any" /></label>
+          <div class="field">
+            Длительность аукциона
+            <DurationInput v-model="form.durationSec" :units="DURATION_UNITS" :placeholder="DURATION.def" label="Длительность аукциона" />
+            <small class="hint">От {{ formatDuration(DURATION.min) }} до {{ formatDuration(DURATION.max) }}.</small>
+          </div>
+          <AntiSnipeFields
+            v-model:window="form.antiSnipeWindow"
+            v-model:extend="form.antiSnipeExtend"
+            v-model:off="form.antiSnipeOff"
+            :default-window="ANTI_SNIPE.def"
+            :default-extend="ANTI_SNIPE.def"
+          />
         </template>
-        <p v-else class="muted small">Цену, шаг и длительность нельзя менять после начала аукциона.</p>
+        <p v-else class="muted small">Цену, шаг, длительность и правила продления нельзя менять после начала аукциона.</p>
         <div v-if="editAction.error.value" class="error">{{ editAction.error.value }}</div>
         <div class="admin-actions">
           <button class="button" type="submit" :disabled="editAction.busy.value">Сохранить</button>

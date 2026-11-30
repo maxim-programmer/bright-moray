@@ -2,6 +2,9 @@
 import { ref, computed, watch, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import PhotoEditor from '../components/PhotoEditor.vue'
+import DurationInput from '../components/DurationInput.vue'
+import AntiSnipeFields from '../components/AntiSnipeFields.vue'
+import { ANTI_SNIPE, DURATION, DURATION_UNITS, STEP, formatDuration, resolveParams } from '../auctionParams'
 import { api } from '../api'
 import { state, getCategory, handleApiError } from '../store'
 import { uploadAll, releasePreviews } from '../photos'
@@ -11,8 +14,12 @@ const title = ref('')
 const description = ref('')
 const photos = ref([]) // выбранные файлы; на сервер они уходят только при отправке формы
 const startPrice = ref('')
+// Параметры аукциона. Пустые поля — значения по умолчанию (они показаны в полях серым)
 const step = ref('')
-const hours = ref('')
+const duration = ref(null) // секунды: null — не задано, NaN — некорректный ввод
+const antiSnipeWindow = ref(null)
+const antiSnipeExtend = ref(null)
+const antiSnipeOff = ref(false)
 const category = ref('')
 const subcategory = ref('')
 const subs = computed(() => getCategory(category.value)?.subs || [])
@@ -22,14 +29,40 @@ const busy = ref(false)
 
 onUnmounted(() => releasePreviews(photos.value))
 
+// То же, что посчитает сервер: значения по умолчанию подставлены, правила проверены.
+// Ошибка показывается сразу под полями, а не только после нажатия кнопки.
+const resolved = computed(() =>
+  resolveParams({
+    step: step.value,
+    durationSec: duration.value,
+    windowSec: antiSnipeWindow.value,
+    extendSec: antiSnipeExtend.value,
+    antiSnipeOff: antiSnipeOff.value
+  })
+)
+const paramsError = computed(() => resolved.value.error)
+// Окно по умолчанию зависит от длительности: у короткого аукциона оно не больше самого аукциона
+const defaultWindow = computed(() => {
+  const d = resolved.value.params.durationSec
+  return d > 0 ? Math.min(ANTI_SNIPE.def, d) : ANTI_SNIPE.def
+})
+const durationSummary = computed(() => {
+  const sec = resolved.value.params.durationSec
+  return duration.value == null || Number.isNaN(duration.value) || !(sec > 0) ? '' : 'Итого: ' + formatDuration(sec)
+})
+const antiSnipeSummary = computed(() => {
+  if (paramsError.value) return ''
+  const p = resolved.value.params
+  if (!p.antiSnipeWindowSec) return 'Продление выключено: аукцион закончится ровно по истечении времени.'
+  return `Ставка в последние ${formatDuration(p.antiSnipeWindowSec)} до конца продлит аукцион на ${formatDuration(p.antiSnipeExtendSec)}.`
+})
+
 async function submit() {
   if (busy.value) return
   error.value = ''
   const price = Number(startPrice.value)
-  const stepValue = Number(step.value)
-  const hoursValue = Number(hours.value)
 
-  if (!title.value || !description.value || !category.value || !subcategory.value || !startPrice.value || !step.value || !hours.value) {
+  if (!title.value || !description.value || !category.value || !subcategory.value || !startPrice.value) {
     error.value = 'Заполните все поля'
     return
   }
@@ -37,12 +70,12 @@ async function submit() {
     error.value = 'Добавьте хотя бы одно фото'
     return
   }
-  if (price <= 0 || stepValue <= 0) {
-    error.value = 'Цена и шаг ставки должны быть больше нуля'
+  if (price <= 0) {
+    error.value = 'Цена должна быть больше нуля'
     return
   }
-  if (hoursValue <= 0) {
-    error.value = 'Длительность должна быть больше нуля'
+  if (paramsError.value) {
+    error.value = paramsError.value
     return
   }
 
@@ -58,8 +91,8 @@ async function submit() {
       category: category.value,
       subcategory: subcategory.value,
       startPrice: price,
-      step: stepValue,
-      hours: hoursValue
+      // уходят уже подставленные значения, чтобы сохранилось ровно то, что пользователь видел в форме
+      ...resolved.value.params
     })
     releasePreviews(photos.value)
     router.push('/lots/' + lot.id)
@@ -104,20 +137,37 @@ async function submit() {
       Фотографии
       <PhotoEditor v-model="photos" :disabled="busy" />
     </div>
-    <div class="field-row">
-      <label class="field">
-        Начальная цена, ₽
-        <input v-model="startPrice" type="number" min="1" />
-      </label>
-      <label class="field">
-        Шаг ставки, ₽
-        <input v-model="step" type="number" min="1" />
-      </label>
-    </div>
     <label class="field">
-      Длительность аукциона, часов
-      <input v-model="hours" type="number" min="1" />
+      Начальная цена, ₽
+      <input v-model="startPrice" type="number" min="1" />
     </label>
+
+    <div class="params-group">
+      <h2>Параметры аукциона</h2>
+      <label class="field">
+        Минимальный шаг ставки, ₽
+        <input v-model="step" type="number" inputmode="numeric" :min="STEP.min" :max="STEP.max" step="1" :placeholder="String(STEP.def)" />
+        <small class="hint">Если не заполнять — {{ STEP.def }} ₽.</small>
+      </label>
+      <div class="field">
+        Длительность аукциона
+        <DurationInput v-model="duration" :units="DURATION_UNITS" :placeholder="DURATION.def" label="Длительность аукциона" :disabled="busy" />
+        <small class="hint">
+          От {{ formatDuration(DURATION.min) }} до {{ formatDuration(DURATION.max) }}.
+          {{ durationSummary || 'Если не заполнять — ' + formatDuration(DURATION.def) + '.' }}
+        </small>
+      </div>
+      <AntiSnipeFields
+        v-model:window="antiSnipeWindow"
+        v-model:extend="antiSnipeExtend"
+        v-model:off="antiSnipeOff"
+        :default-window="defaultWindow"
+        :default-extend="ANTI_SNIPE.def"
+        :disabled="busy"
+      />
+      <small v-if="antiSnipeSummary" class="hint">{{ antiSnipeSummary }}</small>
+      <div v-if="paramsError && error !== paramsError" class="error">{{ paramsError }}</div>
+    </div>
     <p class="muted small">
       Лоты новых пользователей и при слишком частом создании сначала проверяет администратор: аукцион начнётся после
       одобрения. Остальные лоты публикуются сразу.

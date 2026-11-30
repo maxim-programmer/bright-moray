@@ -15,8 +15,7 @@ const IDLE_CLOSE_MS = 5000 // при переходе между лотами н
 
 export const realtime = reactive({
   connected: false, // сокет открыт и прислал hello
-  userId: null, // кого сервер узнал по cookie; null — аноним
-  antiSnipe: null // { enabled, windowMs, extendMs } из hello
+  userId: null // кого сервер узнал по cookie; null — аноним
 })
 
 // lotId → Set обработчиков (message) => void
@@ -77,7 +76,6 @@ function connect() {
       attempt = 0 // соединение действительно живое — сбрасываем задержку
       setServerTime(message.now)
       realtime.userId = message.userId ?? null
-      realtime.antiSnipe = message.antiSnipe || null
       realtime.connected = true
       // Сервер не узнал нас при рукопожатии, хотя мы вошли: access-cookie истекла. Обновляем
       // сессию общей логикой (me → 401 → refresh) и переподключаемся с новой cookie.
