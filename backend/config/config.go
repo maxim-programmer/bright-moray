@@ -29,12 +29,6 @@ type Config struct {
 	LogLevel string // debug, info, warn или error
 	LogDir   string // каталог для файлов логов; пусто — файлов нет
 
-	// Anti-snipe: ставка, сделанная меньше чем за AntiSnipeWindow до конца аукциона,
-	// продлевает его так, чтобы до конца оставалось не меньше AntiSnipeExtend.
-	// AntiSnipeWindow = 0 выключает защиту.
-	AntiSnipeWindow time.Duration
-	AntiSnipeExtend time.Duration
-
 	// Дополнительные Origin (кроме совпадающего с Host запроса), которым разрешено
 	// открывать WebSocket. Нужен, например, если фронтенд раздаётся с другого домена.
 	WSAllowedOrigins []string
@@ -81,7 +75,7 @@ func (c *Config) ApplyDefaults() {
 	}
 }
 
-const maxAntiSnipe = 24 * time.Hour
+const maxEnvSeconds = 24 * time.Hour
 
 func Load() (Config, error) {
 	cfg := Config{
@@ -110,16 +104,6 @@ func Load() (Config, error) {
 	}
 
 	var err error
-	if cfg.AntiSnipeWindow, err = envSeconds("ANTI_SNIPE_WINDOW_SEC", 120); err != nil {
-		return cfg, err
-	}
-	if cfg.AntiSnipeExtend, err = envSeconds("ANTI_SNIPE_EXTEND_SEC", 120); err != nil {
-		return cfg, err
-	}
-	if cfg.AntiSnipeWindow > 0 && cfg.AntiSnipeExtend <= 0 {
-		return cfg, errors.New("ANTI_SNIPE_EXTEND_SEC must be greater than 0 when ANTI_SNIPE_WINDOW_SEC is enabled")
-	}
-
 	for _, o := range strings.Split(os.Getenv("WS_ALLOWED_ORIGINS"), ",") {
 		if o = strings.TrimSpace(o); o != "" {
 			cfg.WSAllowedOrigins = append(cfg.WSAllowedOrigins, o)
@@ -194,8 +178,8 @@ func envSeconds(key string, defSeconds int) (time.Duration, error) {
 	if err != nil || n < 0 {
 		return 0, fmt.Errorf("%s: expected a whole number of seconds >= 0, got %q", key, raw)
 	}
-	if n > int(maxAntiSnipe/time.Second) { // проверяем до умножения — иначе возможно переполнение
-		return 0, fmt.Errorf("%s: must not exceed %d seconds", key, int(maxAntiSnipe/time.Second))
+	if n > int(maxEnvSeconds/time.Second) { // проверяем до умножения — иначе возможно переполнение
+		return 0, fmt.Errorf("%s: must not exceed %d seconds", key, int(maxEnvSeconds/time.Second))
 	}
 	return time.Duration(n) * time.Second, nil
 }

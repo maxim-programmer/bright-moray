@@ -254,6 +254,13 @@ type LotEdit struct {
 	Image                                     *model.LotImage
 	StartPrice, Step                          *int
 	DurationSec                               *int64
+	AntiSnipeWindowSec, AntiSnipeExtendSec    *int
+}
+
+// params — изменения параметров аукциона (шаг, длительность, антиснайп) в виде, удобном для проверки.
+func (e LotEdit) params() model.AuctionInput {
+	return model.AuctionInput{Step: e.Step, DurationSec: e.DurationSec,
+		AntiSnipeWindowSec: e.AntiSnipeWindowSec, AntiSnipeExtendSec: e.AntiSnipeExtendSec}
 }
 
 // EditResult — итог EditLot.
@@ -264,8 +271,9 @@ type EditResult struct {
 }
 
 // EditLot применяет изменения и записывает в журнал, что именно изменилось (старое и новое значение).
-// Цену, шаг и длительность можно менять только до начала аукциона: у идущего аукциона они
-// уже участвуют в расчёте ставок. Возвращает обновлённый лот и признак «что-то изменилось».
+// Цену, шаг, длительность и правила продления можно менять только до начала аукциона: у идущего аукциона они
+// уже участвуют в расчёте ставок. Параметры аукциона проверяются вместе с текущими значениями лота
+// (например, окно продления не может стать длиннее новой длительности). Возвращает обновлённый лот и признак «что-то изменилось».
 func (q *Queries) EditLot(ctx context.Context, adminID, lotID int64, e LotEdit) (EditResult, error) {
 	tx, err := q.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -277,19 +285,31 @@ func (q *Queries) EditLot(ctx context.Context, adminID, lotID int64, e LotEdit) 
 		title, desc, image, thumb, cat, sub string
 		price, step                         int
 		dur                                 int64
+		window, extend                      int
 		author                              int64
 		status                              string
 	}
 	err = tx.QueryRowContext(ctx, `
-		SELECT title, description, image, COALESCE(NULLIF(image_thumb, ''), image), category_id, subcategory_id, start_price, step, `+durationExpr+`, author_id, status
+		SELECT title, description, image, COALESCE(NULLIF(image_thumb, ''), image), category_id, subcategory_id, start_price, step, `+durationExpr+`,
+		       anti_snipe_window_sec, anti_snipe_extend_sec, author_id, status
 		FROM lots WHERE id = $1 FOR UPDATE`, lotID).
-		Scan(&cur.title, &cur.desc, &cur.image, &cur.thumb, &cur.cat, &cur.sub, &cur.price, &cur.step, &cur.dur, &cur.author, &cur.status)
+		Scan(&cur.title, &cur.desc, &cur.image, &cur.thumb, &cur.cat, &cur.sub, &cur.price, &cur.step, &cur.dur,
+			&cur.window, &cur.extend, &cur.author, &cur.status)
 	if err != nil {
 		return EditResult{}, mapErr(err)
 	}
 	notStarted := cur.status == model.StatusPending || cur.status == model.StatusApproved || cur.status == model.StatusRejected
-	if (e.StartPrice != nil || e.Step != nil || e.DurationSec != nil) && !notStarted {
-		return EditResult{}, model.Errf(409, "locked", "Цену, шаг и длительность нельзя менять после начала аукциона")
+	in := e.params()
+	paramsChanged := in.Step != nil || in.DurationSec != nil || in.AntiSnipeWindowSec != nil || in.AntiSnipeExtendSec != nil
+	if (e.StartPrice != nil || paramsChanged) && !notStarted {
+		return EditResult{}, model.Errf(409, "locked", "Цену, шаг, длительность и продление нельзя менять после начала аукциона")
+	}
+	curParams := model.AuctionParams{Step: cur.step, DurationSec: cur.dur, AntiSnipeWindowSec: cur.window, AntiSnipeExtendSec: cur.extend}
+	next := curParams.With(in)
+	if paramsChanged && next != curParams {
+		if msg := next.Validate(); msg != "" {
+			return EditResult{}, model.Errf(400, "validation", "%s", msg)
+		}
 	}
 
 	changes := map[string]any{}
@@ -337,6 +357,14 @@ func (q *Queries) EditLot(ctx context.Context, adminID, lotID int64, e LotEdit) 
 	if e.Step != nil && *e.Step != cur.step {
 		changes["step"] = map[string]any{"from": cur.step, "to": *e.Step}
 		set("step", *e.Step)
+	}
+	if next.AntiSnipeWindowSec != cur.window {
+		changes["antiSnipeWindowSec"] = map[string]any{"from": cur.window, "to": next.AntiSnipeWindowSec}
+		set("anti_snipe_window_sec", next.AntiSnipeWindowSec)
+	}
+	if next.AntiSnipeExtendSec != cur.extend {
+		changes["antiSnipeExtendSec"] = map[string]any{"from": cur.extend, "to": next.AntiSnipeExtendSec}
+		set("anti_snipe_extend_sec", next.AntiSnipeExtendSec)
 	}
 	if e.DurationSec != nil && *e.DurationSec != cur.dur {
 		changes["durationSec"] = map[string]any{"from": cur.dur, "to": *e.DurationSec}

@@ -15,11 +15,7 @@ import (
 	"go.uber.org/zap"
 )
 
-const (
-	maxPrice = 100_000_000
-	maxHours = 24 * 30
-	minHours = 1.0 / 60
-)
+const maxPrice = 100_000_000
 
 func atoi(s string) int {
 	n, _ := strconv.Atoi(s)
@@ -83,10 +79,13 @@ type createLotReq struct {
 	Category    string `json:"category"`
 	Subcategory string `json:"subcategory"`
 	StartPrice  int    `json:"startPrice"`
-	Step        int    `json:"step"`
-	// Hours — длительность аукциона. Не указана — берётся время автозавершения по умолчанию
-	// из системных настроек.
-	Hours *float64 `json:"hours"`
+	// Параметры аукциона задаёт автор. Не указанные берутся по умолчанию (model.AuctionInput.Resolve):
+	// шаг 1 ₽, длительность 1 сутки, окно и время продления по 2 минуты. Явные нули в обоих полях
+	// антиснайпа отключают продление.
+	Step               *int   `json:"step"`
+	DurationSec        *int64 `json:"durationSec"`
+	AntiSnipeWindowSec *int   `json:"antiSnipeWindowSec"`
+	AntiSnipeExtendSec *int   `json:"antiSnipeExtendSec"`
 }
 
 func (h *Handler) CreateLot(w http.ResponseWriter, r *http.Request, uid int64) {
@@ -106,10 +105,10 @@ func (h *Handler) CreateLot(w http.ResponseWriter, r *http.Request, uid int64) {
 		fail(w, r, err)
 		return
 	}
-	hours := float64(settings.DefaultDurationMinutes) / 60
-	if req.Hours != nil {
-		hours = *req.Hours
-	}
+	params, paramsMsg := model.AuctionInput{
+		Step: req.Step, DurationSec: req.DurationSec,
+		AntiSnipeWindowSec: req.AntiSnipeWindowSec, AntiSnipeExtendSec: req.AntiSnipeExtendSec,
+	}.Resolve()
 	switch {
 	case req.Title == "" || req.Description == "" || req.Category == "" || req.Subcategory == "":
 		bad("Заполните все поля")
@@ -129,11 +128,8 @@ func (h *Handler) CreateLot(w http.ResponseWriter, r *http.Request, uid int64) {
 	case req.StartPrice < 1 || req.StartPrice > maxPrice:
 		bad("Стартовая цена: от 1 до 100 000 000")
 		return
-	case req.Step < settings.MinBidStep || req.Step > maxPrice:
-		bad(stepRangeMessage(settings.MinBidStep))
-		return
-	case !durationAllowed(hours, settings):
-		bad(durationRangeMessage(settings))
+	case paramsMsg != "":
+		bad(paramsMsg)
 		return
 	}
 	ok, err := h.q.SubcategoryExists(r.Context(), req.Category, req.Subcategory)
@@ -167,7 +163,7 @@ func (h *Handler) CreateLot(w http.ResponseWriter, r *http.Request, uid int64) {
 	lot, err := h.q.CreateLot(r.Context(), uid, db.NewLot{
 		Title: req.Title, Description: req.Description, Images: images,
 		Category: req.Category, Subcategory: req.Subcategory,
-		StartPrice: req.StartPrice, Step: req.Step, Hours: hours,
+		StartPrice: req.StartPrice, Params: params,
 		Moderation: db.ModerationPolicy{
 			MinAuctions:    settings.ModerationMinAuctions,
 			MaxLotsPerHour: settings.ModerationLotsPerHour,
@@ -337,6 +333,6 @@ func (h *Handler) PlaceBid(w http.ResponseWriter, r *http.Request, uid int64) {
 		fail(w, r, err)
 		return
 	}
-	// extended = true: ставка сработала как Anti-snipe, lot.endsAt уже продлён
+	// extended = true: сработал антиснайп, lot.endsAt уже продлён
 	writeJSON(w, http.StatusCreated, map[string]any{"bid": placed.Bid, "lot": lot, "extended": placed.Extended})
 }

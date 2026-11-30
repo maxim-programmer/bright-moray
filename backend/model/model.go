@@ -96,12 +96,16 @@ type Lot struct {
 	Images []LotImage `json:"images,omitempty"`
 
 	// Модерация. Причину (отказа, снятия, отмены) видят автор лота и администраторы.
-	DurationSec      int64  `json:"durationSec"`      // заявленная длительность аукциона
-	StartsAt         *int64 `json:"startsAt"`         // начало аукциона (мс Unix); nil — ещё не назначено
-	Hidden           bool   `json:"hidden,omitempty"` // снят с публикации администратором
-	ModerationReason string `json:"moderationReason,omitempty"`
-	ModeratedBy      *int64 `json:"moderatedBy,omitempty"` // только в ответах для администратора
-	ModeratedAt      *int64 `json:"moderatedAt,omitempty"` // только в ответах для администратора
+	DurationSec int64 `json:"durationSec"` // заявленная длительность аукциона
+	// Антиснайп лота: ставка в последние AntiSnipeWindowSec секунд продлевает аукцион на AntiSnipeExtendSec.
+	// Оба значения 0 — продление выключено.
+	AntiSnipeWindowSec int    `json:"antiSnipeWindowSec"`
+	AntiSnipeExtendSec int    `json:"antiSnipeExtendSec"`
+	StartsAt           *int64 `json:"startsAt"`         // начало аукциона (мс Unix); nil — ещё не назначено
+	Hidden             bool   `json:"hidden,omitempty"` // снят с публикации администратором
+	ModerationReason   string `json:"moderationReason,omitempty"`
+	ModeratedBy        *int64 `json:"moderatedBy,omitempty"` // только в ответах для администратора
+	ModeratedAt        *int64 `json:"moderatedAt,omitempty"` // только в ответах для администратора
 }
 
 type Bid struct {

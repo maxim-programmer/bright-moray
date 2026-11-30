@@ -28,7 +28,7 @@ type Handler struct {
 	loginRate *limiter
 	// загрузка картинок нагружает процессор (перекодирование): ограничиваем по пользователю
 	uploadRate *limiter
-	hub        *live.Hub // WebSocket-рассылка, таймеры завершения, Anti-snipe
+	hub        *live.Hub // WebSocket-рассылка, таймеры завершения
 	log        *zap.Logger
 	// хеш-пустышка: сравниваем с ним, когда пользователь не найден,
 	// чтобы время ответа не выдавало существование никнейма
@@ -72,8 +72,6 @@ func New(q *db.Queries, cfg config.Config, opts ...Option) *Handler {
 	}
 	h.log = h.logger()
 	h.hub = live.New(q, live.Options{
-		AntiSnipe:      db.AntiSnipe{Window: cfg.AntiSnipeWindow, Extend: cfg.AntiSnipeExtend},
-		AntiSnipeFunc:  h.antiSnipeNow, // правила продления меняются в админ-панели без перезапуска
 		OnFinish:       h.onAuctionFinished,
 		AllowedOrigins: cfg.WSAllowedOrigins,
 		Logger:         h.log,
@@ -125,6 +123,9 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, ae.Status, ae.Code, ae.Message)
 	case errors.Is(err, db.ErrNotFound):
 		writeError(w, http.StatusNotFound, "not_found", "Не найдено")
+	case errors.Is(err, db.ErrCheck):
+		// проверки приложения пропустили значение, а ограничение БД — нет (например, гонка при правке)
+		writeError(w, http.StatusBadRequest, "validation", "Недопустимые значения параметров")
 	case errors.Is(err, context.Canceled):
 		// клиент ушёл — отвечать некому
 	default:

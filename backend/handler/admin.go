@@ -6,7 +6,6 @@ import (
 	"auction/model"
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -93,40 +92,17 @@ func (h *Handler) logEvent(r *http.Request, e db.EventInput) {
 
 /* ---------- настройки ---------- */
 
-// defaultSettings — значения, пока администратор их не менял. Правила продления берутся
-// из переменных окружения (ANTI_SNIPE_*), остальные совпадают с прежними жёсткими ограничениями.
+// defaultSettings — значения, пока администратор их не менял. Параметры аукционов (шаг, длительность,
+// антиснайп) сюда не входят: их задаёт автор лота.
 func (h *Handler) defaultSettings() model.Settings {
 	return model.Settings{
-		MinBidStep:             model.DefaultMinBidStep,
-		MinDurationMinutes:     model.DefaultMinMinutes,
-		MaxDurationMinutes:     model.DefaultMaxMinutes,
-		DefaultDurationMinutes: model.DefaultDurationMin,
-		AntiSnipeWindowSec:     int(h.cfg.AntiSnipeWindow / time.Second),
-		AntiSnipeExtendSec:     int(h.cfg.AntiSnipeExtend / time.Second),
-		ModerationMinAuctions:  model.DefaultModerationMinAuctions,
-		ModerationLotsPerHour:  model.DefaultModerationLotsPerHour,
+		ModerationMinAuctions: model.DefaultModerationMinAuctions,
+		ModerationLotsPerHour: model.DefaultModerationLotsPerHour,
 	}
 }
 
 func (h *Handler) settings(ctx context.Context) (model.Settings, error) {
 	return h.q.GetSettings(ctx, h.defaultSettings())
-}
-
-// antiSnipeNow — действующие правила продления аукциона (для хаба).
-func (h *Handler) antiSnipeNow(ctx context.Context) db.AntiSnipe {
-	static := db.AntiSnipe{Window: h.cfg.AntiSnipeWindow, Extend: h.cfg.AntiSnipeExtend}
-	if h.q == nil {
-		return static
-	}
-	s, err := h.settings(ctx)
-	if err != nil {
-		h.logger().Warn("failed to load settings, using static anti-snipe", zap.Error(err))
-		return static
-	}
-	return db.AntiSnipe{
-		Window: time.Duration(s.AntiSnipeWindowSec) * time.Second,
-		Extend: time.Duration(s.AntiSnipeExtendSec) * time.Second,
-	}
 }
 
 /* ---------- завершение аукциона ---------- */
@@ -264,48 +240,4 @@ func decodeOptional(w http.ResponseWriter, r *http.Request, v any) bool {
 		return true
 	}
 	return decode(w, r, v)
-}
-
-/* ---------- сообщения о допустимых значениях ---------- */
-
-func stepRangeMessage(min int) string {
-	return fmt.Sprintf("Шаг ставки: от %s до 100 000 000", spaced(min))
-}
-
-func spaced(n int) string {
-	s := strconv.Itoa(n)
-	var b strings.Builder
-	for i, c := range s {
-		if i > 0 && (len(s)-i)%3 == 0 {
-			b.WriteString(" ")
-		}
-		b.WriteRune(c)
-	}
-	return b.String()
-}
-
-// durationAllowed: длительность в часах укладывается в настройки (с запасом на ошибку округления).
-func durationAllowed(hours float64, s model.Settings) bool {
-	minutes := hours * 60
-	return minutes >= float64(s.MinDurationMinutes)-1e-6 && minutes <= float64(s.MaxDurationMinutes)+1e-6
-}
-
-func durationRangeMessage(s model.Settings) string {
-	return "Длительность аукциона: от " + ruDuration(s.MinDurationMinutes) + " до " + ruDuration(s.MaxDurationMinutes)
-}
-
-// ruDuration записывает длительность в родительном падеже: «1 минуты», «2 часов», «30 дней».
-func ruDuration(minutes int) string {
-	n, forms := minutes, [3]string{"минуты", "минут", "минут"}
-	switch {
-	case minutes%1440 == 0:
-		n, forms = minutes/1440, [3]string{"дня", "дней", "дней"}
-	case minutes%60 == 0:
-		n, forms = minutes/60, [3]string{"часа", "часов", "часов"}
-	}
-	form := forms[1]
-	if n%10 == 1 && n%100 != 11 {
-		form = forms[0]
-	}
-	return fmt.Sprintf("%d %s", n, form)
 }

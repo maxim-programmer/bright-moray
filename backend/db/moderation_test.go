@@ -40,10 +40,7 @@ func TestModerationPolicyDecide(t *testing.T) {
 }
 
 func TestSettingsValidateModeration(t *testing.T) {
-	ok := model.Settings{
-		MinBidStep: 1, MinDurationMinutes: 1, MaxDurationMinutes: 60, DefaultDurationMinutes: 30,
-		ModerationMinAuctions: 3, ModerationLotsPerHour: 5,
-	}
+	ok := model.Settings{ModerationMinAuctions: 3, ModerationLotsPerHour: 5}
 	if msg := ok.Validate(); msg != "" {
 		t.Fatalf("валидные настройки отклонены: %s", msg)
 	}

@@ -121,17 +121,7 @@ func (c *client) closeWith(code int, reason string) {
 }
 
 func (c *client) sendHello() {
-	ctx, cancel := context.WithTimeout(c.ctx, dbTimeout)
-	as := c.h.antiSnipe(ctx)
-	cancel()
-	hello := helloMsg{
-		Type: "hello", Now: nowMs(),
-		AntiSnipe: antiSnipeInfo{Enabled: as.Enabled()},
-	}
-	if as.Enabled() {
-		hello.AntiSnipe.WindowMs = as.Window.Milliseconds()
-		hello.AntiSnipe.ExtendMs = as.Extend.Milliseconds()
-	}
+	hello := helloMsg{Type: "hello", Now: nowMs()}
 	if c.uid > 0 {
 		id := c.uid
 		hello.UserID = &id

@@ -82,21 +82,14 @@ func (q *Queries) GetLotBids(ctx context.Context, lotID int64) ([]model.Bid, err
 	return bids, rows.Err()
 }
 
-// AntiSnipe — защита от «снайперских» ставок в последние секунды аукциона.
-// Если ставка принята, когда до конца осталось не больше Window, конец аукциона
-// переносится на «сейчас + Extend» (но никогда не приближается). Window = 0 или
-// Extend = 0 выключают защиту.
-type AntiSnipe struct {
-	Window time.Duration
-	Extend time.Duration
-}
-
-func (a AntiSnipe) Enabled() bool { return a.Window > 0 && a.Extend > 0 }
+// Антиснайп (защита от «снайперских» ставок в последние секунды) настраивает автор лота:
+// если ставка принята, когда до конца осталось не больше окна (lots.anti_snipe_window_sec),
+// конец аукциона сдвигается на время продления (lots.anti_snipe_extend_sec). Нули выключают продление.
 
 // PlacedBid — результат успешной ставки.
 type PlacedBid struct {
 	Bid      model.Bid
-	Extended bool          // сработал Anti-snipe: конец аукциона перенесён
+	Extended bool          // сработал антиснайп: конец аукциона перенесён
 	EndsAt   time.Time     // конец аукциона после ставки
 	Left     time.Duration // сколько осталось до конца после ставки (по часам БД)
 }
@@ -105,7 +98,7 @@ type PlacedBid struct {
 // под блокировкой строки лота — параллельные ставки выстраиваются в очередь.
 // Время сверяется по часам БД (clock_timestamp), а не по времени начала транзакции:
 // иначе ставка, прождавшая блокировку, могла бы пройти уже после окончания аукциона.
-func (q *Queries) PlaceBid(ctx context.Context, lotID, userID int64, amount int, as AntiSnipe) (PlacedBid, error) {
+func (q *Queries) PlaceBid(ctx context.Context, lotID, userID int64, amount int) (PlacedBid, error) {
 	var res PlacedBid
 	tx, err := q.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -116,10 +109,11 @@ func (q *Queries) PlaceBid(ctx context.Context, lotID, userID int64, amount int,
 	var authorID int64
 	var status string
 	var endsAt, dbNow time.Time
-	var startPrice, step int
+	var startPrice, step, windowSec, extendSec int
 	err = tx.QueryRowContext(ctx,
-		`SELECT author_id, status, ends_at, clock_timestamp(), start_price, step FROM lots WHERE id = $1 FOR UPDATE`, lotID).
-		Scan(&authorID, &status, &endsAt, &dbNow, &startPrice, &step)
+		`SELECT author_id, status, ends_at, clock_timestamp(), start_price, step, anti_snipe_window_sec, anti_snipe_extend_sec
+		 FROM lots WHERE id = $1 FOR UPDATE`, lotID).
+		Scan(&authorID, &status, &endsAt, &dbNow, &startPrice, &step, &windowSec, &extendSec)
 	if err != nil {
 		return res, mapErr(err)
 	}
@@ -183,15 +177,14 @@ func (q *Queries) PlaceBid(ctx context.Context, lotID, userID int64, amount int,
 		return res, mapErr(err)
 	}
 
-	// Anti-snipe: ставка в последние Window секунд переносит конец аукциона.
+	// Антиснайп: ставка в последние windowSec секунд сдвигает конец аукциона на extendSec.
 	left := endsAt.Sub(dbNow)
-	if as.Enabled() && left <= as.Window {
-		if newEnds := endsAt.Add(as.Extend); newEnds.After(endsAt) {
-			if _, err := tx.ExecContext(ctx, `UPDATE lots SET ends_at = $2 WHERE id = $1`, lotID, newEnds); err != nil {
-				return res, mapErr(err)
-			}
-			endsAt, left, res.Extended = newEnds, as.Extend, true
+	if windowSec > 0 && extendSec > 0 && left <= time.Duration(windowSec)*time.Second {
+		newEnds := endsAt.Add(time.Duration(extendSec) * time.Second)
+		if _, err := tx.ExecContext(ctx, `UPDATE lots SET ends_at = $2 WHERE id = $1`, lotID, newEnds); err != nil {
+			return res, mapErr(err)
 		}
+		endsAt, left, res.Extended = newEnds, newEnds.Sub(dbNow), true
 	}
 
 	if err := insertEvent(ctx, tx, EventInput{

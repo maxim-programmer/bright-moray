@@ -49,7 +49,7 @@ const (
 
 // Store — то, что реалтайм-слою нужно от базы данных. Реализует *db.Queries.
 type Store interface {
-	PlaceBid(ctx context.Context, lotID, userID int64, amount int, as db.AntiSnipe) (db.PlacedBid, error)
+	PlaceBid(ctx context.Context, lotID, userID int64, amount int) (db.PlacedBid, error)
 	CancelLot(ctx context.Context, lotID, userID int64) error
 	GetLotLive(ctx context.Context, lotID int64) (model.LotLive, error)
 	LotRemaining(ctx context.Context, lotID int64) (status string, left time.Duration, err error)
@@ -58,10 +58,6 @@ type Store interface {
 
 // Options — настройки хаба. Нулевые значения заменяются разумными по умолчанию.
 type Options struct {
-	AntiSnipe db.AntiSnipe
-	// AntiSnipeFunc, если задана, возвращает действующие правила продления на момент ставки
-	// (администратор меняет их без перезапуска). Иначе используется AntiSnipe.
-	AntiSnipeFunc func(ctx context.Context) db.AntiSnipe
 	// OnFinish вызывается, когда у аукциона вышел срок и подписчикам разослан lot_finished:
 	// здесь фиксируется завершение (статус и журнал). Ошибки обрабатывает сам обработчик.
 	OnFinish       func(ctx context.Context, lotID int64)
@@ -363,7 +359,7 @@ func (h *Hub) PlaceBid(ctx context.Context, lotID, userID int64, amount int) (Pl
 	mu.Lock()
 	defer mu.Unlock()
 
-	res, err := h.store.PlaceBid(ctx, lotID, userID, amount, h.antiSnipe(ctx))
+	res, err := h.store.PlaceBid(ctx, lotID, userID, amount)
 	if err != nil {
 		return Placed{}, err
 	}
@@ -413,14 +409,6 @@ func (h *Hub) CancelLot(ctx context.Context, lotID, userID int64) error {
 // LotCreated ставит таймер завершения на лот, у которого только что начался аукцион.
 func (h *Hub) LotCreated(lotID int64, endsAt time.Time) {
 	h.schedule(lotID, time.Until(endsAt))
-}
-
-// antiSnipe возвращает действующие правила продления аукциона.
-func (h *Hub) antiSnipe(ctx context.Context) db.AntiSnipe {
-	if h.opts.AntiSnipeFunc != nil {
-		return h.opts.AntiSnipeFunc(ctx)
-	}
-	return h.opts.AntiSnipe
 }
 
 // LotClosed вызывается после того, как администратор принудительно завершил (finished = true)

@@ -18,18 +18,11 @@ type clientMsg struct {
 // Сообщения сервер → клиент. Поле now — серверное время в мс Unix: по нему клиент
 // поправляет свои часы и корректно отсчитывает таймер до endsAt.
 
-type antiSnipeInfo struct {
-	Enabled  bool  `json:"enabled"`
-	WindowMs int64 `json:"windowMs"`
-	ExtendMs int64 `json:"extendMs"`
-}
-
 // hello приходит сразу после подключения.
 type helloMsg struct {
-	Type      string        `json:"type"` // "hello"
-	Now       int64         `json:"now"`
-	UserID    *int64        `json:"userId"` // null — аноним
-	AntiSnipe antiSnipeInfo `json:"antiSnipe"`
+	Type   string `json:"type"` // "hello"
+	Now    int64  `json:"now"`
+	UserID *int64 `json:"userId"` // null — аноним
 }
 
 // snapshot — актуальное состояние лота в ответ на subscribe. После него идут события.
@@ -42,7 +35,7 @@ type snapshotMsg struct {
 }
 
 // bid — новая ставка на лот (рассылается всем подписчикам, включая ставившего).
-// extended = true: ставка сработала как Anti-snipe, lot.endsAt уже новый.
+// extended = true: сработал антиснайп лота, lot.endsAt уже новый.
 type bidEvent struct {
 	Type     string        `json:"type"` // "bid"
 	LotID    int64         `json:"lotId"`

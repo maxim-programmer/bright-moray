@@ -14,8 +14,9 @@ import (
 
 var (
 	ErrNotFound = errors.New("not found")
-	ErrConflict = errors.New("conflict")      // нарушение уникальности
-	ErrBadRef   = errors.New("bad reference") // нарушение внешнего ключа
+	ErrConflict = errors.New("conflict")        // нарушение уникальности
+	ErrBadRef   = errors.New("bad reference")   // нарушение внешнего ключа
+	ErrCheck    = errors.New("check violation") // нарушение ограничения CHECK (последний рубеж после проверок приложения)
 )
 
 type Queries struct {
@@ -39,6 +40,8 @@ func mapErr(err error) error {
 			return ErrConflict
 		case "23503":
 			return ErrBadRef
+		case "23514":
+			return ErrCheck
 		}
 	}
 	return err

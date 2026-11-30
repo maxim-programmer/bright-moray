@@ -59,15 +59,11 @@ type EventFilter struct {
 	ExcludeTypes []string
 }
 
-// Settings — системные настройки аукциона, которыми управляет администратор.
+// Settings — системные настройки, которыми управляет администратор.
+//
+// Параметры самих аукционов (шаг ставки, длительность, правила продления) здесь не хранятся:
+// их задаёт автор лота при создании, см. AuctionParams.
 type Settings struct {
-	MinBidStep             int `json:"minBidStep"`             // минимальный шаг ставки, ₽
-	MinDurationMinutes     int `json:"minDurationMinutes"`     // минимальная длительность аукциона
-	MaxDurationMinutes     int `json:"maxDurationMinutes"`     // максимальная длительность аукциона
-	DefaultDurationMinutes int `json:"defaultDurationMinutes"` // длительность, если автор её не указал (автозавершение)
-	AntiSnipeWindowSec     int `json:"antiSnipeWindowSec"`     // ставка в последние N секунд продлевает аукцион; 0 — выключено
-	AntiSnipeExtendSec     int `json:"antiSnipeExtendSec"`     // …так, чтобы до конца оставалось не меньше N секунд
-
 	// Модерация новых лотов. Лот уходит на проверку, только если автор — новичок или подозрительно
 	// активен; остальные лоты публикуются сразу. Администратор модерации не подвергается.
 	ModerationMinAuctions int `json:"moderationMinAuctions"` // новичок: проведено (завершено) аукционов меньше N; 0 — признак выключен
@@ -76,14 +72,6 @@ type Settings struct {
 
 // Границы значений настроек.
 const (
-	MaxSettingStep     = 100_000_000
-	MaxSettingMinutes  = 365 * 24 * 60
-	MaxSettingSeconds  = 24 * 60 * 60
-	DefaultMinBidStep  = 1
-	DefaultMinMinutes  = 1
-	DefaultMaxMinutes  = 30 * 24 * 60
-	DefaultDurationMin = 24 * 60
-
 	MaxSettingModerationAuctions = 100_000
 	MaxSettingModerationLots     = 1_000
 	DefaultModerationMinAuctions = 3
@@ -93,21 +81,6 @@ const (
 // Validate проверяет согласованность настроек; возвращает текст ошибки или "".
 func (s Settings) Validate() string {
 	switch {
-	case s.MinBidStep < 1 || s.MinBidStep > MaxSettingStep:
-		return "Минимальный шаг ставки: от 1 до 100 000 000"
-	case s.MinDurationMinutes < 1 || s.MinDurationMinutes > MaxSettingMinutes:
-		return "Минимальная длительность: от 1 минуты до 365 дней"
-	case s.MaxDurationMinutes < 1 || s.MaxDurationMinutes > MaxSettingMinutes:
-		return "Максимальная длительность: от 1 минуты до 365 дней"
-	case s.MinDurationMinutes > s.MaxDurationMinutes:
-		return "Минимальная длительность не может быть больше максимальной"
-	case s.DefaultDurationMinutes < s.MinDurationMinutes || s.DefaultDurationMinutes > s.MaxDurationMinutes:
-		return "Время автозавершения по умолчанию должно быть между минимальной и максимальной длительностью"
-	case s.AntiSnipeWindowSec < 0 || s.AntiSnipeWindowSec > MaxSettingSeconds ||
-		s.AntiSnipeExtendSec < 0 || s.AntiSnipeExtendSec > MaxSettingSeconds:
-		return "Правила продления: от 0 до 86 400 секунд"
-	case s.AntiSnipeWindowSec > 0 && s.AntiSnipeExtendSec == 0:
-		return "Укажите, на сколько секунд продлевать аукцион, или отключите продление (окно = 0)"
 	case s.ModerationMinAuctions < 0 || s.ModerationMinAuctions > MaxSettingModerationAuctions:
 		return "Модерация новичков: число аукционов от 0 до 100 000"
 	case s.ModerationLotsPerHour < 0 || s.ModerationLotsPerHour > MaxSettingModerationLots:

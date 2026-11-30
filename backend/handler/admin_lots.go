@@ -185,14 +185,17 @@ func (h *Handler) AdminDeleteLot(w http.ResponseWriter, r *http.Request, adminID
 }
 
 type editLotReq struct {
-	Title       *string  `json:"title"`
-	Description *string  `json:"description"`
-	Image       *string  `json:"image"` // заменяет главное фото; остальные не трогает
-	Category    *string  `json:"category"`
-	Subcategory *string  `json:"subcategory"`
-	StartPrice  *int     `json:"startPrice"`
-	Step        *int     `json:"step"`
-	Hours       *float64 `json:"hours"`
+	Title       *string `json:"title"`
+	Description *string `json:"description"`
+	Image       *string `json:"image"` // заменяет главное фото; остальные не трогает
+	Category    *string `json:"category"`
+	Subcategory *string `json:"subcategory"`
+	StartPrice  *int    `json:"startPrice"`
+	// Параметры аукциона; проверяются вместе с текущими значениями лота (db.EditLot).
+	Step               *int   `json:"step"`
+	DurationSec        *int64 `json:"durationSec"`
+	AntiSnipeWindowSec *int   `json:"antiSnipeWindowSec"`
+	AntiSnipeExtendSec *int   `json:"antiSnipeExtendSec"`
 }
 
 // AdminEditLot правит лот. Присланные поля проверяются по тем же правилам, что и при создании.
@@ -211,7 +214,8 @@ func (h *Handler) AdminEditLot(w http.ResponseWriter, r *http.Request, adminID i
 	e := db.LotEdit{
 		Title: req.Title, Description: req.Description,
 		Category: req.Category, Subcategory: req.Subcategory,
-		StartPrice: req.StartPrice, Step: req.Step,
+		StartPrice: req.StartPrice, Step: req.Step, DurationSec: req.DurationSec,
+		AntiSnipeWindowSec: req.AntiSnipeWindowSec, AntiSnipeExtendSec: req.AntiSnipeExtendSec,
 	}
 	if e.Title != nil {
 		t := strings.TrimSpace(*e.Title)
@@ -247,26 +251,6 @@ func (h *Handler) AdminEditLot(w http.ResponseWriter, r *http.Request, adminID i
 	if e.StartPrice != nil && (*e.StartPrice < 1 || *e.StartPrice > maxPrice) {
 		bad("Стартовая цена: от 1 до 100 000 000")
 		return
-	}
-	settings, err := h.settings(r.Context())
-	if err != nil {
-		fail(w, r, err)
-		return
-	}
-	if e.Step != nil && (*e.Step < settings.MinBidStep || *e.Step > maxPrice) {
-		bad(stepRangeMessage(settings.MinBidStep))
-		return
-	}
-	if req.Hours != nil {
-		if !durationAllowed(*req.Hours, settings) {
-			bad(durationRangeMessage(settings))
-			return
-		}
-		sec := int64(*req.Hours*3600 + 0.5)
-		if sec < 1 {
-			sec = 1
-		}
-		e.DurationSec = &sec
 	}
 
 	res, err := h.q.EditLot(r.Context(), adminID, id, e)

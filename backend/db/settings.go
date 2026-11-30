@@ -5,14 +5,9 @@ import (
 	"context"
 )
 
-// Ключи таблицы settings.
+// Ключи таблицы settings. Параметры аукционов (шаг, длительность, продление) здесь больше не хранятся:
+// их задаёт автор лота (миграция 008 удалила старые ключи).
 const (
-	keyMinBidStep         = "min_bid_step"
-	keyMinDurationMin     = "min_duration_minutes"
-	keyMaxDurationMin     = "max_duration_minutes"
-	keyDefaultDurationMin = "default_duration_minutes"
-	keyAntiSnipeWindow    = "anti_snipe_window_sec"
-	keyAntiSnipeExtend    = "anti_snipe_extend_sec"
 	keyModerationAuctions = "moderation_min_auctions"
 	keyModerationLots     = "moderation_lots_per_hour"
 )
@@ -32,18 +27,6 @@ func (q *Queries) GetSettings(ctx context.Context, defaults model.Settings) (mod
 			return defaults, err
 		}
 		switch key {
-		case keyMinBidStep:
-			s.MinBidStep = int(v)
-		case keyMinDurationMin:
-			s.MinDurationMinutes = int(v)
-		case keyMaxDurationMin:
-			s.MaxDurationMinutes = int(v)
-		case keyDefaultDurationMin:
-			s.DefaultDurationMinutes = int(v)
-		case keyAntiSnipeWindow:
-			s.AntiSnipeWindowSec = int(v)
-		case keyAntiSnipeExtend:
-			s.AntiSnipeExtendSec = int(v)
 		case keyModerationAuctions:
 			s.ModerationMinAuctions = int(v)
 		case keyModerationLots:
@@ -61,12 +44,6 @@ func (q *Queries) SaveSettings(ctx context.Context, adminID int64, s model.Setti
 	}
 	defer tx.Rollback()
 	for key, v := range map[string]int{
-		keyMinBidStep:         s.MinBidStep,
-		keyMinDurationMin:     s.MinDurationMinutes,
-		keyMaxDurationMin:     s.MaxDurationMinutes,
-		keyDefaultDurationMin: s.DefaultDurationMinutes,
-		keyAntiSnipeWindow:    s.AntiSnipeWindowSec,
-		keyAntiSnipeExtend:    s.AntiSnipeExtendSec,
 		keyModerationAuctions: s.ModerationMinAuctions,
 		keyModerationLots:     s.ModerationLotsPerHour,
 	} {

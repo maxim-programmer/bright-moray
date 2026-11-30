@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -38,6 +37,7 @@ const lotSelect = `SELECT l.id, l.title, l.description, l.image, COALESCE(NULLIF
 	` + curPrice + `, cnt.n, top.user_id, COALESCE(mine.amount, 0),
 	l.created_at, l.ends_at, ` + effStatus + `,
 	COALESCE(l.duration_seconds, GREATEST(1, EXTRACT(EPOCH FROM (l.ends_at - l.created_at))::bigint)),
+	l.anti_snipe_window_sec, l.anti_snipe_extend_sec,
 	l.starts_at, l.hidden, COALESCE(l.moderation_reason, ''), l.moderated_by, l.moderated_at ` + lotFromFull
 
 func scanLot(row interface{ Scan(...any) error }) (model.Lot, error) {
@@ -49,7 +49,8 @@ func scanLot(row interface{ Scan(...any) error }) (model.Lot, error) {
 		&l.AuthorID, &l.AuthorUsername, &l.DormID, &l.StartPrice, &l.Step,
 		&l.CurrentPrice, &l.BidsCount, &leader, &l.MyMaxBid,
 		&created, &ends, &l.Status,
-		&l.DurationSec, &startsAt, &l.Hidden, &l.ModerationReason, &moderatedBy, &moderatedAt)
+		&l.DurationSec, &l.AntiSnipeWindowSec, &l.AntiSnipeExtendSec,
+		&startsAt, &l.Hidden, &l.ModerationReason, &moderatedBy, &moderatedAt)
 	if err != nil {
 		return l, err
 	}
@@ -317,11 +318,12 @@ func (p ModerationPolicy) decide(role string, finished, recent int) (string, boo
 }
 
 // NewLot — данные новой заявки. Images — от 1 до model.MaxLotImages фото по порядку, первое главное.
+// Params — уже подставленные по умолчанию параметры аукциона (шаг, длительность, антиснайп).
 type NewLot struct {
 	Title, Description, Category, Subcategory string
 	Images                                    []model.LotImage
-	StartPrice, Step                          int
-	Hours                                     float64
+	StartPrice                                int
+	Params                                    model.AuctionParams
 	Moderation                                ModerationPolicy
 }
 
@@ -331,10 +333,12 @@ type NewLot struct {
 // в момент создания. Решение принимается в той же транзакции под блокировкой строки автора, поэтому
 // параллельные запросы не обойдут лимит лотов в час.
 func (q *Queries) CreateLot(ctx context.Context, authorID int64, n NewLot) (model.Lot, error) {
-	durSec := int64(math.Round(n.Hours * 3600))
-	if durSec < 1 {
-		durSec = 1
+	// Параметры уже проверены обработчиком; повторная проверка здесь — страховка для любого другого вызывающего,
+	// а за ней стоят ограничения CHECK в самой БД.
+	if msg := n.Params.Validate(); msg != "" {
+		return model.Lot{}, model.Errf(400, "validation", "%s", msg)
 	}
+	durSec := n.Params.DurationSec
 	tx, err := q.db.BeginTx(ctx, nil)
 	if err != nil {
 		return model.Lot{}, err
@@ -374,13 +378,13 @@ func (q *Queries) CreateLot(ctx context.Context, authorID int64, n NewLot) (mode
 	var endsAt time.Time
 	err = tx.QueryRowContext(ctx,
 		`INSERT INTO lots (title, description, image, image_thumb, category_id, subcategory_id, author_id, start_price, step,
-		                   status, duration_seconds, starts_at, ends_at)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::varchar, $11,
+		                   status, duration_seconds, anti_snipe_window_sec, anti_snipe_extend_sec, starts_at, ends_at)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::varchar, $11, $13, $14,
 		         CASE WHEN $10::varchar = 'active' THEN clock_timestamp() END,
 		         clock_timestamp() + make_interval(secs => $12::float8))
 		 RETURNING id, starts_at, ends_at`,
-		n.Title, n.Description, main.URL, main.Thumb, n.Category, n.Subcategory, authorID, n.StartPrice, n.Step,
-		status, durSec, float64(durSec)).Scan(&id, &startsAt, &endsAt)
+		n.Title, n.Description, main.URL, main.Thumb, n.Category, n.Subcategory, authorID, n.StartPrice, n.Params.Step,
+		status, durSec, float64(durSec), n.Params.AntiSnipeWindowSec, n.Params.AntiSnipeExtendSec).Scan(&id, &startsAt, &endsAt)
 	if err != nil {
 		return model.Lot{}, mapErr(err)
 	}
@@ -389,7 +393,8 @@ func (q *Queries) CreateLot(ctx context.Context, authorID int64, n NewLot) (mode
 	}
 	if err := insertEvent(ctx, tx, EventInput{
 		Type: model.EvLotCreated, UserID: authorID, ActorID: authorID, LotID: id,
-		Details: map[string]any{"title": n.Title, "startPrice": n.StartPrice, "step": n.Step, "durationSec": durSec,
+		Details: map[string]any{"title": n.Title, "startPrice": n.StartPrice, "step": n.Params.Step, "durationSec": durSec,
+			"antiSnipeWindowSec": n.Params.AntiSnipeWindowSec, "antiSnipeExtendSec": n.Params.AntiSnipeExtendSec,
 			"images": len(n.Images), "moderation": reason},
 	}); err != nil {
 		return model.Lot{}, err
