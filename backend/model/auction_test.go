@@ -35,13 +35,13 @@ func TestResolve(t *testing.T) {
 			AuctionParams{1, 60, 60, 120}, ""},
 		{"явное окно длиннее аукциона — ошибка (его не обрезаем)",
 			AuctionInput{DurationSec: i64(900), AntiSnipeWindowSec: ip(1800)},
-			AuctionParams{}, "не может быть длиннее"},
+			AuctionParams{}, "не может быть больше"},
 		{"окно равно длительности — можно",
 			AuctionInput{DurationSec: i64(900), AntiSnipeWindowSec: ip(900)},
 			AuctionParams{1, 900, 900, 120}, ""},
 		{"окно на секунду длиннее — ошибка",
 			AuctionInput{DurationSec: i64(900), AntiSnipeWindowSec: ip(901)},
-			AuctionParams{}, "не может быть длиннее"},
+			AuctionParams{}, "не может быть больше"},
 		{"оба нуля — продление выключено",
 			AuctionInput{AntiSnipeWindowSec: ip(0), AntiSnipeExtendSec: ip(0)},
 			AuctionParams{1, DefaultDurationSec, 0, 0}, ""},
@@ -53,10 +53,10 @@ func TestResolve(t *testing.T) {
 			AuctionParams{1, DefaultDurationSec, 0, 0}, ""},
 		{"окно 0, а продление задано — ошибка",
 			AuctionInput{AntiSnipeWindowSec: ip(0), AntiSnipeExtendSec: ip(60)},
-			AuctionParams{}, "и окно, и время продления"},
+			AuctionParams{}, "Заполните оба поля"},
 		{"продление 0, а окно задано — ошибка",
 			AuctionInput{AntiSnipeWindowSec: ip(60), AntiSnipeExtendSec: ip(0)},
-			AuctionParams{}, "и окно, и время продления"},
+			AuctionParams{}, "Заполните оба поля"},
 		{"шаг 0", AuctionInput{Step: ip(0)}, AuctionParams{}, "шаг"},
 		{"шаг отрицательный", AuctionInput{Step: ip(-5)}, AuctionParams{}, "шаг"},
 		{"шаг больше максимума", AuctionInput{Step: ip(MaxStep + 1)}, AuctionParams{}, "шаг"},
@@ -68,10 +68,10 @@ func TestResolve(t *testing.T) {
 			AuctionParams{1, MaxDurationSec, 120, 120}, ""},
 		{"длительность больше 30 суток", AuctionInput{DurationSec: i64(MaxDurationSec + 1)}, AuctionParams{}, "Длительность"},
 		{"окно больше 24 часов", AuctionInput{DurationSec: i64(MaxDurationSec), AntiSnipeWindowSec: ip(MaxAntiSnipeSec + 1)},
-			AuctionParams{}, "Окно продления"},
-		{"продление больше 24 часов", AuctionInput{AntiSnipeExtendSec: ip(MaxAntiSnipeSec + 1)}, AuctionParams{}, "Время продления"},
-		{"отрицательное окно", AuctionInput{AntiSnipeWindowSec: ip(-1)}, AuctionParams{}, "Окно продления"},
-		{"отрицательное продление", AuctionInput{AntiSnipeExtendSec: ip(-1)}, AuctionParams{}, "Время продления"},
+			AuctionParams{}, "Ставка в последние"},
+		{"продление больше 24 часов", AuctionInput{AntiSnipeExtendSec: ip(MaxAntiSnipeSec + 1)}, AuctionParams{}, "Продлить на"},
+		{"отрицательное окно", AuctionInput{AntiSnipeWindowSec: ip(-1)}, AuctionParams{}, "Ставка в последние"},
+		{"отрицательное продление", AuctionInput{AntiSnipeExtendSec: ip(-1)}, AuctionParams{}, "Продлить на"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -100,7 +100,7 @@ func TestWithKeepsUntouchedFields(t *testing.T) {
 		t.Fatalf("With() = %+v, want %+v", got, want)
 	}
 	// сокращение длительности ниже окна продления ловит Validate
-	if msg := got.Validate(); !strings.Contains(msg, "не может быть длиннее") {
+	if msg := got.Validate(); !strings.Contains(msg, "не может быть больше") {
 		t.Errorf("ожидалась ошибка про окно, получено %q", msg)
 	}
 	if cur.With(AuctionInput{}) != cur {

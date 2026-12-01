@@ -108,15 +108,15 @@ func (p AuctionParams) Validate() string {
 	case p.Step < MinStep || p.Step > MaxStep:
 		return fmt.Sprintf("Минимальный шаг ставки: от %s до %s ₽", spaced(MinStep), spaced(MaxStep))
 	case p.DurationSec < MinDurationSec || p.DurationSec > MaxDurationSec:
-		return fmt.Sprintf("Длительность аукциона: от %s до %s", FormatDuration(MinDurationSec), FormatDuration(MaxDurationSec))
+		return fmt.Sprintf("Длительность: от %s до %s", FormatDuration(MinDurationSec), FormatDuration(MaxDurationSec))
 	case p.AntiSnipeWindowSec < 0 || p.AntiSnipeWindowSec > MaxAntiSnipeSec:
-		return fmt.Sprintf("Окно продления: от %s до %s", FormatDuration(MinAntiSnipeSec), FormatDuration(MaxAntiSnipeSec))
+		return fmt.Sprintf("«Ставка в последние»: от %s до %s", FormatDuration(MinAntiSnipeSec), FormatDuration(MaxAntiSnipeSec))
 	case p.AntiSnipeExtendSec < 0 || p.AntiSnipeExtendSec > MaxAntiSnipeSec:
-		return fmt.Sprintf("Время продления: от %s до %s", FormatDuration(MinAntiSnipeSec), FormatDuration(MaxAntiSnipeSec))
+		return fmt.Sprintf("«Продлить на»: от %s до %s", FormatDuration(MinAntiSnipeSec), FormatDuration(MaxAntiSnipeSec))
 	case (p.AntiSnipeWindowSec == 0) != (p.AntiSnipeExtendSec == 0):
-		return "Укажите и окно, и время продления — или отключите продление"
+		return "Заполните оба поля продления или отметьте «Не продлевать аукцион»"
 	case int64(p.AntiSnipeWindowSec) > p.DurationSec:
-		return fmt.Sprintf("Окно продления (%s) не может быть длиннее аукциона (%s)",
+		return fmt.Sprintf("«Ставка в последние» (%s) не может быть больше длительности аукциона (%s)",
 			FormatDuration(int64(p.AntiSnipeWindowSec)), FormatDuration(p.DurationSec))
 	}
 	return ""
