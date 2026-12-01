@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router'
 import PhotoEditor from '../components/PhotoEditor.vue'
 import DurationInput from '../components/DurationInput.vue'
 import AntiSnipeFields from '../components/AntiSnipeFields.vue'
-import { ANTI_SNIPE, DURATION, DURATION_UNITS, STEP, formatDuration, resolveParams } from '../auctionParams'
+import { ANTI_SNIPE, DURATION, DURATION_UNITS, STEP, resolveParams } from '../auctionParams'
 import { api } from '../api'
 import { state, getCategory, handleApiError } from '../store'
 import { uploadAll, releasePreviews } from '../photos'
@@ -45,16 +45,6 @@ const paramsError = computed(() => resolved.value.error)
 const defaultWindow = computed(() => {
   const d = resolved.value.params.durationSec
   return d > 0 ? Math.min(ANTI_SNIPE.def, d) : ANTI_SNIPE.def
-})
-const durationSummary = computed(() => {
-  const sec = resolved.value.params.durationSec
-  return duration.value == null || Number.isNaN(duration.value) || !(sec > 0) ? '' : 'Итого: ' + formatDuration(sec)
-})
-const antiSnipeSummary = computed(() => {
-  if (paramsError.value) return ''
-  const p = resolved.value.params
-  if (!p.antiSnipeWindowSec) return 'Продление выключено: аукцион закончится ровно по истечении времени.'
-  return `Ставка в последние ${formatDuration(p.antiSnipeWindowSec)} до конца продлит аукцион на ${formatDuration(p.antiSnipeExtendSec)}.`
 })
 
 async function submit() {
@@ -132,7 +122,7 @@ async function submit() {
         </select>
       </label>
     </div>
-    <p v-if="!state.categories.length" class="muted small">Категории пока не добавлены — их заполняет администратор.</p>
+    <p v-if="!state.categories.length" class="muted small">Категорий пока нет.</p>
     <div class="field">
       Фотографии
       <PhotoEditor v-model="photos" :disabled="busy" />
@@ -147,15 +137,10 @@ async function submit() {
       <label class="field">
         Минимальный шаг ставки, ₽
         <input v-model="step" type="number" inputmode="numeric" :min="STEP.min" :max="STEP.max" step="1" :placeholder="String(STEP.def)" />
-        <small class="hint">Если не заполнять — {{ STEP.def }} ₽.</small>
       </label>
       <div class="field">
-        Длительность аукциона
-        <DurationInput v-model="duration" :units="DURATION_UNITS" :placeholder="DURATION.def" label="Длительность аукциона" :disabled="busy" />
-        <small class="hint">
-          От {{ formatDuration(DURATION.min) }} до {{ formatDuration(DURATION.max) }}.
-          {{ durationSummary || 'Если не заполнять — ' + formatDuration(DURATION.def) + '.' }}
-        </small>
+        Длительность
+        <DurationInput v-model="duration" :units="DURATION_UNITS" :placeholder="DURATION.def" label="Длительность" :disabled="busy" />
       </div>
       <AntiSnipeFields
         v-model:window="antiSnipeWindow"
@@ -165,13 +150,9 @@ async function submit() {
         :default-extend="ANTI_SNIPE.def"
         :disabled="busy"
       />
-      <small v-if="antiSnipeSummary" class="hint">{{ antiSnipeSummary }}</small>
       <div v-if="paramsError && error !== paramsError" class="error">{{ paramsError }}</div>
     </div>
-    <p class="muted small">
-      Лоты новых пользователей и при слишком частом создании сначала проверяет администратор: аукцион начнётся после
-      одобрения. Остальные лоты публикуются сразу.
-    </p>
+    <p class="muted small">Лот может сначала пройти проверку — аукцион начнётся после одобрения.</p>
     <div v-if="error" class="error">{{ error }}</div>
     <button class="button" type="submit" :disabled="busy">{{ busy ? 'Загрузка…' : 'Создать лот' }}</button>
   </form>

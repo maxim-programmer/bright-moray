@@ -201,12 +201,12 @@ onMounted(async () => {
             <dt>Стартовая цена</dt><dd>{{ formatMoney(lot.startPrice) }}</dd>
             <dt>Шаг ставки</dt><dd>{{ formatMoney(lot.step) }}</dd>
             <dt>Длительность</dt><dd>{{ formatDuration(lot.durationSec) }}</dd>
-            <dt>Антиснайп</dt>
+            <dt>Продление</dt>
             <dd>
               <template v-if="lot.antiSnipeWindowSec">
-                ставка в последние {{ formatDuration(lot.antiSnipeWindowSec) }} продлевает аукцион на {{ formatDuration(lot.antiSnipeExtendSec) }}
+                последние {{ formatDuration(lot.antiSnipeWindowSec) }} → +{{ formatDuration(lot.antiSnipeExtendSec) }}
               </template>
-              <template v-else>продление выключено</template>
+              <template v-else>нет</template>
             </dd>
             <dt>Создан</dt><dd>{{ formatDate(lot.createdAt) }}</dd>
             <template v-if="lot.status === 'approved' && lot.startsAt">
@@ -275,9 +275,8 @@ onMounted(async () => {
             <label class="field">Шаг ставки, ₽<input v-model="form.step" type="number" min="1" /></label>
           </div>
           <div class="field">
-            Длительность аукциона
-            <DurationInput v-model="form.durationSec" :units="DURATION_UNITS" :placeholder="DURATION.def" label="Длительность аукциона" />
-            <small class="hint">От {{ formatDuration(DURATION.min) }} до {{ formatDuration(DURATION.max) }}.</small>
+            Длительность
+            <DurationInput v-model="form.durationSec" :units="DURATION_UNITS" :placeholder="DURATION.def" label="Длительность" />
           </div>
           <AntiSnipeFields
             v-model:window="form.antiSnipeWindow"
@@ -287,7 +286,7 @@ onMounted(async () => {
             :default-extend="ANTI_SNIPE.def"
           />
         </template>
-        <p v-else class="muted small">Цену, шаг, длительность и правила продления нельзя менять после начала аукциона.</p>
+        <p v-else class="muted small">После старта аукциона эти параметры не меняются.</p>
         <div v-if="editAction.error.value" class="error">{{ editAction.error.value }}</div>
         <div class="admin-actions">
           <button class="button" type="submit" :disabled="editAction.busy.value">Сохранить</button>

@@ -57,7 +57,7 @@ test('resolveParams: короткий аукцион — окно по умол�
 
 test('resolveParams: окно длиннее аукциона — ошибка (пример из задачи: окно 30 мин, аукцион 15 мин)', () => {
   const { error } = resolveParams({ durationSec: 15 * 60, windowSec: 30 * 60, extendSec: 60 })
-  assert.match(error, /Окно продления \(30 мин\) не может быть длиннее аукциона \(15 мин\)/)
+  assert.match(error, /«Ставка в последние» \(30 мин\) не может быть больше длительности аукциона \(15 мин\)/)
 })
 
 test('resolveParams: окно равно длительности — можно, на секунду больше — нельзя', () => {
@@ -74,8 +74,8 @@ test('resolveParams: отключение продления', () => {
   assert.equal(resolveParams({ windowSec: 0 }).params.antiSnipeExtendSec, 0)
   assert.equal(resolveParams({ extendSec: 0 }).params.antiSnipeWindowSec, 0)
   // а ноль при положительном втором — ошибка
-  assert.match(resolveParams({ windowSec: 0, extendSec: 60 }).error, /и окно, и время/)
-  assert.match(resolveParams({ windowSec: 60, extendSec: 0 }).error, /и окно, и время/)
+  assert.match(resolveParams({ windowSec: 0, extendSec: 60 }).error, /Заполните оба поля/)
+  assert.match(resolveParams({ windowSec: 60, extendSec: 0 }).error, /Заполните оба поля/)
 })
 
 test('resolveParams: шаг', () => {
@@ -93,12 +93,12 @@ test('resolveParams: границы длительности и продлени
   assert.match(resolveParams({ durationSec: DURATION.max + 1 }).error, /Длительность/)
   assert.match(resolveParams({ durationSec: 0 }).error, /Длительность/)
   assert.match(resolveParams({ durationSec: NaN }).error, /Длительность/)
-  assert.match(resolveParams({ durationSec: DURATION.max, windowSec: ANTI_SNIPE.max + 1, extendSec: 60 }).error, /Окно продления/)
-  assert.match(resolveParams({ extendSec: ANTI_SNIPE.max + 1 }).error, /Время продления/)
-  assert.match(resolveParams({ windowSec: NaN, extendSec: 60 }).error, /Окно продления/)
+  assert.match(resolveParams({ durationSec: DURATION.max, windowSec: ANTI_SNIPE.max + 1, extendSec: 60 }).error, /Ставка в последние/)
+  assert.match(resolveParams({ extendSec: ANTI_SNIPE.max + 1 }).error, /Продлить на/)
+  assert.match(resolveParams({ windowSec: NaN, extendSec: 60 }).error, /Ставка в последние/)
 })
 
 test('validateParams: полный набор', () => {
   assert.equal(validateParams({ step: 1, durationSec: 60, antiSnipeWindowSec: 0, antiSnipeExtendSec: 0 }), '')
-  assert.match(validateParams({ step: 1, durationSec: 60, antiSnipeWindowSec: 61, antiSnipeExtendSec: 1 }), /не может быть длиннее/)
+  assert.match(validateParams({ step: 1, durationSec: 60, antiSnipeWindowSec: 61, antiSnipeExtendSec: 1 }), /не может быть больше/)
 })

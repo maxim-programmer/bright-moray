@@ -72,17 +72,17 @@ export function validateParams(p) {
     return `Минимальный шаг ставки: от ${spaced(STEP.min)} до ${spaced(STEP.max)} ₽`
   }
   if (!Number.isInteger(durationSec) || durationSec < DURATION.min || durationSec > DURATION.max) {
-    return `Длительность аукциона: от ${formatDuration(DURATION.min)} до ${formatDuration(DURATION.max)}`
+    return `Длительность: от ${formatDuration(DURATION.min)} до ${formatDuration(DURATION.max)}`
   }
   if (!Number.isInteger(window) || window < 0 || window > ANTI_SNIPE.max) {
-    return `Окно продления: от ${formatDuration(ANTI_SNIPE.min)} до ${formatDuration(ANTI_SNIPE.max)}`
+    return `«Ставка в последние»: от ${formatDuration(ANTI_SNIPE.min)} до ${formatDuration(ANTI_SNIPE.max)}`
   }
   if (!Number.isInteger(extend) || extend < 0 || extend > ANTI_SNIPE.max) {
-    return `Время продления: от ${formatDuration(ANTI_SNIPE.min)} до ${formatDuration(ANTI_SNIPE.max)}`
+    return `«Продлить на»: от ${formatDuration(ANTI_SNIPE.min)} до ${formatDuration(ANTI_SNIPE.max)}`
   }
-  if ((window === 0) !== (extend === 0)) return 'Укажите и окно, и время продления — или отключите продление'
+  if ((window === 0) !== (extend === 0)) return 'Заполните оба поля продления или отметьте «Не продлевать аукцион»'
   if (window > durationSec) {
-    return `Окно продления (${formatDuration(window)}) не может быть длиннее аукциона (${formatDuration(durationSec)})`
+    return `«Ставка в последние» (${formatDuration(window)}) не может быть больше длительности аукциона (${formatDuration(durationSec)})`
   }
   return ''
 }

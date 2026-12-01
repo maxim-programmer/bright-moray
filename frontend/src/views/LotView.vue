@@ -65,8 +65,8 @@ const antiSnipeHint = computed(() => {
   const l = lot.value
   if (!l || !l.antiSnipeWindowSec || !l.antiSnipeExtendSec) return ''
   return (
-    `Антиснайп: ставка в последние ${formatDuration(l.antiSnipeWindowSec)} до конца ` +
-    `продлевает аукцион на ${formatDuration(l.antiSnipeExtendSec)}.`
+    `Ставка в последние ${formatDuration(l.antiSnipeWindowSec)} продлевает аукцион ` +
+    `на ${formatDuration(l.antiSnipeExtendSec)}.`
   )
 })
 // Фото лота; у старых лотов, пришедших без списка, это одно главное фото

@@ -1,6 +1,6 @@
 <script setup>
-// Поля антиснайпа: окно (за сколько до конца ставка продлевает аукцион), продление (на сколько)
-// и галочка «не продлять». Значения — секунды, как в DurationInput.
+// Продление аукциона при поздних ставках: «ставка в последние …» (окно), «продлить на …»
+// и галочка «не продлевать». Значения — секунды, как в DurationInput.
 import DurationInput from './DurationInput.vue'
 import { ANTI_SNIPE_UNITS } from '../auctionParams'
 
@@ -19,17 +19,16 @@ const off = defineModel('off', { default: false })
   <div class="anti-snipe-fields">
     <label class="check">
       <input v-model="off" type="checkbox" :disabled="disabled" />
-      Не продлять аукцион
+      Не продлевать аукцион
     </label>
     <template v-if="!off">
       <div class="field">
-        Антиснайп начинает действовать за
-        <DurationInput v-model="windowSec" :units="ANTI_SNIPE_UNITS" :placeholder="defaultWindow" label="Окно антиснайпа" :disabled="disabled" />
-        <small class="hint">Ставка в последние минуты до конца аукциона продлит его.</small>
+        Ставка в последние
+        <DurationInput v-model="windowSec" :units="ANTI_SNIPE_UNITS" :placeholder="defaultWindow" label="Ставка в последние" :disabled="disabled" />
       </div>
       <div class="field">
-        Аукцион продлевается на
-        <DurationInput v-model="extendSec" :units="ANTI_SNIPE_UNITS" :placeholder="defaultExtend" label="Продление антиснайпа" :disabled="disabled" />
+        Продлить на
+        <DurationInput v-model="extendSec" :units="ANTI_SNIPE_UNITS" :placeholder="defaultExtend" label="Продлить на" :disabled="disabled" />
       </div>
     </template>
   </div>

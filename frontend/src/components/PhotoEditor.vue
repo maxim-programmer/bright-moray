@@ -63,7 +63,7 @@ const setMain = (index) => emit('update:modelValue', makeMain(props.modelValue, 
       </label>
     </div>
     <p class="muted small photo-note">
-      JPEG, PNG, GIF или WebP, до 5 МБ каждое. Первое фото — главное, оно показывается в каталоге.
+      JPEG, PNG, GIF или WebP, до 5 МБ. Первое фото — обложка.
     </p>
     <ul v-if="problems.length" class="photo-problems">
       <li v-for="p in problems" :key="p" class="error small">{{ p }}</li>

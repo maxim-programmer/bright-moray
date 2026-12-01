@@ -1822,8 +1822,3 @@ textarea {
   margin: 0;
   font-size: 18px;
 }
-
-.params-group .field small,
-.params-group > small {
-  font-weight: 500;
-}
