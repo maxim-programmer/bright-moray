@@ -152,7 +152,6 @@ async function submit() {
       />
       <div v-if="paramsError && error !== paramsError" class="error">{{ paramsError }}</div>
     </div>
-    <p class="muted small">Лот может сначала пройти проверку — аукцион начнётся после одобрения.</p>
     <div v-if="error" class="error">{{ error }}</div>
     <button class="button" type="submit" :disabled="busy">{{ busy ? 'Загрузка…' : 'Создать лот' }}</button>
   </form>
