@@ -127,6 +127,25 @@ type Stats struct {
 	Complaints   int `json:"complaints"`
 }
 
+// PublicProfile — профиль, доступный другим пользователям. В нём нет внутренних
+// идентификаторов и сведений о блокировке аккаунта.
+type PublicProfile struct {
+	Username   string             `json:"username"`
+	Name       string             `json:"name"`
+	Dorm       string             `json:"dorm"`
+	Stats      PublicProfileStats `json:"stats"`
+	ActiveLots []Lot              `json:"activeLots"`
+}
+
+// PublicProfileStats — публичная статистика пользователя за всё время.
+type PublicProfileStats struct {
+	Participated int `json:"participated"`
+	Lots         int `json:"lots"`
+	Won          int `json:"won"`
+	Rating       int `json:"rating"`
+	Complaints   int `json:"complaints"` // только подтверждённые жалобы
+}
+
 type LotFilter struct {
 	Category, Sub, Q, Status, Sort string
 	PriceMin, PriceMax             int

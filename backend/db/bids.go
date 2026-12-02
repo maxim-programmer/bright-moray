@@ -213,8 +213,9 @@ func (q *Queries) GetUserStats(ctx context.Context, userID int64) (model.Stats, 
 		(SELECT COUNT(*) FROM lots l WHERE `+finished+`
 			AND (SELECT user_id FROM bids WHERE lot_id = l.id ORDER BY amount DESC, id ASC LIMIT 1) = $1),
 		(SELECT COUNT(*) FROM lots l WHERE l.author_id = $1 AND `+finished+`
-			AND EXISTS (SELECT 1 FROM bids WHERE lot_id = l.id))`, userID).
-		Scan(&s.Created, &s.Participated, &s.Won, &s.Sold)
+			AND EXISTS (SELECT 1 FROM bids WHERE lot_id = l.id)),
+		(SELECT COUNT(*) FROM chat_reports WHERE reported_id = $1 AND status = 'resolved')`, userID).
+		Scan(&s.Created, &s.Participated, &s.Won, &s.Sold, &s.Complaints)
 	s.Rating = s.Won + s.Sold
 	return s, err
 }

@@ -36,6 +36,36 @@ func (q *Queries) GetUserByID(ctx context.Context, id int64) (model.User, error)
 		`SELECT `+userCols+` FROM users WHERE id = $1`, id))
 }
 
+// GetPublicProfile возвращает только публичные сведения о пользователе, его
+// статистику и опубликованные активные лоты.
+func (q *Queries) GetPublicProfile(ctx context.Context, id int64) (model.PublicProfile, error) {
+	var p model.PublicProfile
+	err := q.db.QueryRowContext(ctx, `
+		SELECT u.username, u.name, COALESCE(d.name, '')
+		FROM users u LEFT JOIN dorms d ON d.id = u.dorm_id
+		WHERE u.id = $1`, id).Scan(&p.Username, &p.Name, &p.Dorm)
+	if err != nil {
+		return p, mapErr(err)
+	}
+
+	s, err := q.GetUserStats(ctx, id)
+	if err != nil {
+		return p, err
+	}
+	p.Stats = model.PublicProfileStats{
+		Participated: s.Participated,
+		Lots:         s.Created,
+		Won:          s.Won,
+		Rating:       s.Rating,
+		Complaints:   s.Complaints,
+	}
+	p.ActiveLots, err = q.ListLots(ctx, 0, model.LotFilter{AuthorID: id, Status: model.StatusActive, Sort: "new"}, 0, 0)
+	if err != nil {
+		return p, err
+	}
+	return p, nil
+}
+
 func (q *Queries) UpdateProfile(ctx context.Context, id int64, name string, dormID int16) (model.User, error) {
 	return scanUser(q.db.QueryRowContext(ctx,
 		`UPDATE users SET name = $1, dorm_id = $2 WHERE id = $3 RETURNING `+userCols,

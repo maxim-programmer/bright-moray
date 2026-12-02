@@ -240,6 +240,7 @@ func SetupRoutes(mux *http.ServeMux, h *Handler) {
 	mux.HandleFunc("GET /api/me/bids", h.authed(h.MyBidLots))
 
 	mux.HandleFunc("GET /api/lots", h.ListLots)
+	mux.HandleFunc("GET /api/users/{id}", h.PublicProfile)
 	mux.HandleFunc("POST /api/lots", h.authed(h.CreateLot))
 	mux.HandleFunc("GET /api/lots/random", h.RandomLot)
 	mux.HandleFunc("GET /api/lots/{id}", h.GetLot)
