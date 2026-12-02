@@ -20,6 +20,16 @@ const (
 	ChatHistoryMax   = 100  // не больше за один запрос
 	ChatDialogsMax   = 100  // диалогов в списке
 	ChatSearchLimit  = 20   // пользователей в поиске
+
+	ChatReportReason   = 500 // длина текста жалобы, символов
+	ChatReportMessages = 30  // сколько последних сообщений прикрепляется к жалобе
+)
+
+// Статусы жалобы (колонка chat_reports.status).
+const (
+	ReportOpen      = "open"      // ждёт рассмотрения
+	ReportResolved  = "resolved"  // рассмотрена, нарушение подтверждено
+	ReportDismissed = "dismissed" // рассмотрена, отклонена
 )
 
 // ChatPeer — собеседник.
@@ -96,4 +106,55 @@ func NormalizeChatBody(s string) (string, *APIError) {
 		return "", Errf(400, "validation", "Сообщение не длиннее %d символов", ChatMaxBodyRunes)
 	}
 	return s, nil
+}
+
+// NormalizeChatReason проверяет текст жалобы: убирает управляющие символы и пробелы по краям.
+func NormalizeChatReason(s string) (string, *APIError) {
+	if !utf8.ValidString(s) {
+		return "", Errf(400, "validation", "Некорректный текст жалобы")
+	}
+	s = strings.TrimSpace(strings.Map(func(r rune) rune {
+		if r == '\n' || r == '\t' {
+			return r
+		}
+		if r < 0x20 || r == 0x7f {
+			return -1
+		}
+		return r
+	}, strings.ReplaceAll(s, "\r\n", "\n")))
+	if s == "" {
+		return "", Errf(400, "validation", "Опишите, что не так")
+	}
+	if utf8.RuneCountInString(s) > ChatReportReason {
+		return "", Errf(400, "validation", "Текст жалобы не длиннее %d символов", ChatReportReason)
+	}
+	return s, nil
+}
+
+// ChatReport — жалоба на диалог (сведения без текста переписки).
+type ChatReport struct {
+	ID         int64    `json:"id"`
+	DialogID   int64    `json:"dialogId"`
+	Status     string   `json:"status"`
+	Reason     string   `json:"reason"`
+	Reporter   ChatPeer `json:"reporter"` // кто пожаловался
+	Reported   ChatPeer `json:"reported"` // на кого
+	Attached   int      `json:"attached"` // сколько сообщений прикреплено как доказательства
+	CreatedAt  int64    `json:"createdAt"`
+	ResolvedAt *int64   `json:"resolvedAt"`
+	ResolvedBy *int64   `json:"resolvedBy,omitempty"`
+	Resolution string   `json:"resolution,omitempty"`
+}
+
+// ChatReportFilter — фильтр списка жалоб.
+type ChatReportFilter struct {
+	Status     string // open | resolved | dismissed | ""
+	ReportedID int64  // жалобы на этого пользователя
+}
+
+// ChatReportView — жалоба вместе с прочитанными администратором сообщениями (от старых к новым).
+type ChatReportView struct {
+	Report   ChatReport    `json:"report"`
+	Messages []ChatMessage `json:"messages"`
+	HasMore  bool          `json:"hasMore"` // есть более старые сообщения (только для чтения всего диалога)
 }

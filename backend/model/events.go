@@ -39,6 +39,10 @@ const (
 	EvDormUpdated     = "dorm.updated"
 	EvDormDeleted     = "dorm.deleted"
 
+	EvChatReportCreated  = "chat.report_created"  // пользователь пожаловался на диалог
+	EvChatReportResolved = "chat.report_resolved" // жалоба рассмотрена администратором
+	EvChatAdminRead      = "chat.admin_read"      // администратор прочитал переписку (каждый доступ)
+
 	EvAdminCLICreated  = "admin.cli_created"  // учётная запись создана командой make admin-create
 	EvAdminCLIPromoted = "admin.cli_promoted" // существующий пользователь повышен до администратора
 	EvAdminCLIDemoted  = "admin.cli_demoted"  // роль администратора снята
@@ -79,6 +83,9 @@ var EventLabels = []struct{ Type, Label string }{
 	{EvDormCreated, "Общежитие добавлено"},
 	{EvDormUpdated, "Общежитие изменено"},
 	{EvDormDeleted, "Общежитие удалено"},
+	{EvChatReportCreated, "Жалоба на диалог"},
+	{EvChatReportResolved, "Жалоба на диалог рассмотрена"},
+	{EvChatAdminRead, "Администратор прочитал переписку"},
 	{EvAdminCLICreated, "Администратор создан (терминал)"},
 	{EvAdminCLIPromoted, "Пользователь назначен администратором (терминал)"},
 	{EvAdminCLIDemoted, "Роль администратора снята (терминал)"},

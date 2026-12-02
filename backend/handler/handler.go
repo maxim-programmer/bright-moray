@@ -37,6 +37,7 @@ type Handler struct {
 	// чат: поиск людей и создание диалогов (отправку сообщений ограничивает хаб)
 	chatSearchRate *limiter
 	chatOpenRate   *limiter
+	chatReportRate *limiter
 }
 
 // Option настраивает Handler.
@@ -73,6 +74,7 @@ func New(q *db.Queries, cfg config.Config, opts ...Option) *Handler {
 
 		chatSearchRate: newLimiter(60, time.Minute),
 		chatOpenRate:   newLimiter(30, time.Hour),
+		chatReportRate: newLimiter(10, time.Hour),
 	}
 	for _, o := range opts {
 		o(h)

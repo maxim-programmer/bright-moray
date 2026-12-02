@@ -236,6 +236,7 @@ func setupChatRoutes(mux *http.ServeMux, h *Handler) {
 	mux.HandleFunc("POST /api/chat/dialogs/{id}/read", h.authed(h.ChatRead))
 	mux.HandleFunc("POST /api/chat/dialogs/{id}/block", h.authed(h.ChatBlock))
 	mux.HandleFunc("DELETE /api/chat/dialogs/{id}/block", h.authed(h.ChatUnblock))
+	mux.HandleFunc("POST /api/chat/dialogs/{id}/report", h.authed(h.ChatReport))
 	mux.HandleFunc("GET /api/chat/unread", h.authed(h.ChatUnread))
 	mux.HandleFunc("GET /api/chat/users", h.authed(h.ChatSearchUsers))
 }

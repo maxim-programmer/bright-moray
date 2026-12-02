@@ -260,6 +260,7 @@ Message = { id, dialogId, senderId|null, kind: "text"|"system", body, lotId?, cr
 | POST | `/chat/dialogs/{id}/read` | `{ upTo? }` → `{ dialogId, readId, dialogUnread, unread }` |
 | POST | `/chat/dialogs/{id}/block` | → `Dialog` с `blockedByMe: true` — заблокировать собеседника |
 | DELETE | `/chat/dialogs/{id}/block` | → `Dialog` — разблокировать |
+| POST | `/chat/dialogs/{id}/report` | `{ reason }` (1–500 символов) → 201 `{ id, status: "open", attached }` — пожаловаться на диалог; к жалобе прикрепляются последние 30 сообщений (копией на момент подачи). Повторная нерассмотренная жалоба от того же человека — `409 already_reported`, пустой диалог — `409 empty_dialog`; не больше 10 жалоб в час |
 
 **После аукциона** (по таймеру или принудительном завершении администратором), если у лота есть победитель, сервер
 в той же транзакции создаёт диалог «продавец ↔ победитель» (если у пары он уже есть — использует его) и кладёт в него
@@ -315,6 +316,23 @@ Message = { id, dialogId, senderId|null, kind: "text"|"system", body, lotId?, cr
 
 `AdminUser = { id, username, name, dormId, createdAt, role, frozen, blocked, blockedAt, blockedReason?, blockedBy?,
 frozenAt, frozenReason?, frozenBy?, lotsCount, bidsCount, lastActivity }`.
+
+### Жалобы на чат
+Администратор читает чужую переписку **только при наличии жалобы**: других путей к диалогам пользователей нет. Каждое чтение
+записывается в журнал событий (тип `chat.admin_read`: кто из администраторов, чьи жалоба и диалог, сколько сообщений) в той же
+транзакции, что и выборка: нет записи в журнале — нет и данных. Список и карточка жалобы (без текста переписки) не журналируются.
+
+| Метод | Путь | Описание |
+|---|---|---|
+| GET | `/admin/chat/reports` | Query: `status` (`open`/`resolved`/`dismissed`), `userId` (жалобы на этого пользователя) → `{ reports: [ChatReport], … }`, нерассмотренные сверху |
+| GET | `/admin/chat/reports/{id}` | `{ report: ChatReport }` — без текста переписки |
+| GET | `/admin/chat/reports/{id}/evidence` | `{ report, messages: [Message], hasMore: false }` — сообщения, прикреплённые к жалобе (копии на момент подачи), от старых к новым. Доступно для любой жалобы. **Пишется в журнал** |
+| GET | `/admin/chat/reports/{id}/messages?before=&limit=` | `{ report, messages, hasMore }` — вся переписка диалога **до момента подачи жалобы** (позже написанное недоступно), страницами от новых к старым (`before` — id сообщения). Только для нерассмотренной жалобы (иначе `409 report_closed`). **Каждая страница пишется в журнал** |
+| POST | `/admin/chat/reports/{id}/resolve` | `{ status: "resolved"\|"dismissed", resolution? }` → `{ report }`; `resolved` — нарушение подтверждено, `dismissed` — отклонена. Повторно — `409 already_resolved`. Меры к пользователю — отдельно: `/admin/users/{id}/freeze`, `/block` |
+
+`ChatReport = { id, dialogId, status, reason, reporter: { id, username, name }, reported: { id, username, name },
+attached, createdAt, resolvedAt, resolvedBy?, resolution? }`. Чтение переписки не меняет «прочитано» у участников. В журнале (`/admin/events`)
+появляются типы `chat.report_created`, `chat.report_resolved`, `chat.admin_read`, а также `user.frozen` и `user.unfrozen`.
 
 ### Модерация лотов
 | Метод | Путь | Описание |
