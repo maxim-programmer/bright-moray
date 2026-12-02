@@ -420,3 +420,19 @@ topUsers: [{ id, username, name, lots, bids, score }], activeWindowDefault, from
 `placeBid`/`cancelLot`/`register`/`login` превратить в вызовы `src/api.js` с показом `error`;
 сессию определять через `GET /auth/me` при старте (не хранить `currentUserId` и токены в localStorage); при 401 один раз вызвать `POST /auth/refresh` и повторить запрос (см. AUTH.md);
 в форме создания лота загружать файл через `uploadImage`, а не `URL.createObjectURL`.
+### Внутренний чат вместо Telegram
+* Убрать поле Telegram из регистрации, профиля и карточки пользователя (бэкенд его не принимает и не отдаёт; лишние поля в
+  запросах игнорируются). Блок контактов на странице лота: вместо `contact.telegram` показывать `contact.name` и кнопку «Написать»
+  (`contact.dialogId` → открыть диалог; нет `dialogId` — `POST /chat/dialogs { userId: contact.userId }`).
+* Плавающая кнопка справа снизу: счётчик из `GET /chat/unread` при старте, дальше обновлять по событиям WebSocket
+  (`chat_message.unread`, `chat_read.unread`). Окно: список диалогов (`GET /chat/dialogs`), поиск людей своего общежития
+  (`GET /chat/users?q=`), переписка (`GET /chat/dialogs/{id}/messages`, подгрузка вверх через `before`).
+* Один общий сокет `/api/ws` и для торгов, и для чата. Отправка — `chat_send` (ответ `chat_sent` с вашим `reqId`; событие
+  `chat_message` отправителю не приходит, только его другим вкладкам). Открытый диалог — слать `chat_read` с `upTo` = id
+  последнего показанного сообщения. «Прочитано» у своих сообщений: `message.id ≤ dialog.peerReadId`, обновляется событием `chat_peer_read`.
+* Показывать ошибки по `code`: `rate_limited`, `account_frozen`, `account_blocked`, `you_blocked_peer`, `blocked_by_peer`,
+  `recipient_unavailable`, `validation` (поле `message` готово к показу). При `blockedByMe`/`blockedMe` отключать поле ввода.
+* Системные сообщения (`kind: "system"`, `senderId: null`) рисовать отдельно; `lotId` — ссылка на лот.
+* Кнопка «Пожаловаться» в диалоге → `POST /chat/dialogs/{id}/report { reason }`; кнопка «Заблокировать» → `POST /chat/dialogs/{id}/block`.
+* Админ-панель: раздел жалоб (`/admin/chat/reports`, чтение переписки пишется в журнал), кнопки «Заморозить / Разморозить» в карточке
+  пользователя (`AdminUser.frozen`), новые типы событий журнала приходят с подписями из `/admin/events/types`.
