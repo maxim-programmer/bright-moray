@@ -6,6 +6,8 @@ const (
 	EvUserLogin      = "user.login"
 	EvUserBlocked    = "user.blocked"
 	EvUserUnblocked  = "user.unblocked"
+	EvUserFrozen     = "user.frozen"   // чат закрыт для пользователя (заморозка)
+	EvUserUnfrozen   = "user.unfrozen" // заморозка снята
 
 	EvLotCreated     = "lot.created"
 	EvLotUpdated     = "lot.updated"
@@ -49,6 +51,8 @@ var EventLabels = []struct{ Type, Label string }{
 	{EvUserLogin, "Вход в аккаунт"},
 	{EvUserBlocked, "Пользователь заблокирован"},
 	{EvUserUnblocked, "Пользователь разблокирован"},
+	{EvUserFrozen, "Пользователь заморожен"},
+	{EvUserUnfrozen, "Пользователь разморожен"},
 	{EvLotCreated, "Лот создан"},
 	{EvLotUpdated, "Лот изменён"},
 	{EvLotImages, "Фото лота изменены"},

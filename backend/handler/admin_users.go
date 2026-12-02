@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// Пользователи в админ-панели: список, поиск, карточка, история, блокировка.
+// Пользователи в админ-панели: список, поиск, карточка, история, блокировка и заморозка.
 
 type reasonReq struct {
 	Reason string `json:"reason"`
@@ -144,6 +144,46 @@ func (h *Handler) AdminBlockUser(w http.ResponseWriter, r *http.Request, adminID
 		fail(w, r, err)
 		return
 	}
+	h.hub.DisconnectUser(id) // открытые сокеты закрываем: личные сообщения больше не доставляются
+	h.respondUser(w, r, id)
+}
+
+// AdminFreezeUser замораживает аккаунт: вход и ставки работают, писать в чат нельзя.
+func (h *Handler) AdminFreezeUser(w http.ResponseWriter, r *http.Request, adminID int64) {
+	id, ok := pathID(r)
+	if !ok {
+		writeError(w, http.StatusBadRequest, "validation", "Некорректный id")
+		return
+	}
+	var req reasonReq
+	if !decodeOptional(w, r, &req) {
+		return
+	}
+	reason, ok := readReason(w, req.Reason, false)
+	if !ok {
+		return
+	}
+	if id == adminID {
+		writeError(w, http.StatusConflict, "forbidden_target", "Нельзя заморозить самого себя")
+		return
+	}
+	if err := h.q.FreezeUser(r.Context(), adminID, id, reason); err != nil {
+		fail(w, r, err)
+		return
+	}
+	h.respondUser(w, r, id)
+}
+
+func (h *Handler) AdminUnfreezeUser(w http.ResponseWriter, r *http.Request, adminID int64) {
+	id, ok := pathID(r)
+	if !ok {
+		writeError(w, http.StatusBadRequest, "validation", "Некорректный id")
+		return
+	}
+	if err := h.q.UnfreezeUser(r.Context(), adminID, id); err != nil {
+		fail(w, r, err)
+		return
+	}
 	h.respondUser(w, r, id)
 }
 
@@ -179,5 +219,7 @@ func init() {
 		mux.HandleFunc("GET /api/admin/users/{id}/bids", a(h.AdminUserBids))
 		mux.HandleFunc("POST /api/admin/users/{id}/block", a(h.AdminBlockUser))
 		mux.HandleFunc("POST /api/admin/users/{id}/unblock", a(h.AdminUnblockUser))
+		mux.HandleFunc("POST /api/admin/users/{id}/freeze", a(h.AdminFreezeUser))
+		mux.HandleFunc("POST /api/admin/users/{id}/unfreeze", a(h.AdminUnfreezeUser))
 	})
 }

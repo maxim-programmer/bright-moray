@@ -8,12 +8,12 @@ import (
 )
 
 // У администратора, созданного через терминал, общежития может не быть (NULL).
-const userCols = `id, username, password, name, COALESCE(dorm_id, 0), created_at, role, blocked_at IS NOT NULL`
+const userCols = `id, username, password, name, COALESCE(dorm_id, 0), created_at, role, blocked_at IS NOT NULL, frozen_at IS NOT NULL`
 
 func scanUser(row interface{ Scan(...any) error }) (model.User, error) {
 	var u model.User
 	var created time.Time
-	err := row.Scan(&u.ID, &u.Username, &u.Password, &u.Name, &u.DormID, &created, &u.Role, &u.Blocked)
+	err := row.Scan(&u.ID, &u.Username, &u.Password, &u.Name, &u.DormID, &created, &u.Role, &u.Blocked, &u.Frozen)
 	u.CreatedAt = ms(created)
 	return u, mapErr(err)
 }

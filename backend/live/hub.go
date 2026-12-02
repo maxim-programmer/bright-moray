@@ -37,7 +37,7 @@ const (
 	defaultMaxConns   = 5000
 	maxSubsPerClient  = 50
 	sendBuffer        = 256
-	maxMessageSize    = 4096
+	maxMessageSize    = 16384 // сообщение чата до 1000 символов: в экранированном JSON до 12 байт на символ (\uXXXX\uXXXX)
 	defaultPing       = 25 * time.Second
 	defaultReadWait   = 60 * time.Second
 	writeWait         = 10 * time.Second
@@ -54,6 +54,12 @@ type Store interface {
 	GetLotLive(ctx context.Context, lotID int64) (model.LotLive, error)
 	LotRemaining(ctx context.Context, lotID int64) (status string, left time.Duration, err error)
 	ActiveLotEnds(ctx context.Context) ([]db.LotEnd, error)
+
+	// чат
+	SendChatMessage(ctx context.Context, senderID, dialogID int64, body string) (db.ChatSent, error)
+	MarkChatRead(ctx context.Context, uid, dialogID, upTo int64) (db.ChatReadResult, error)
+	ChatDialog(ctx context.Context, uid, dialogID int64) (model.ChatDialog, error)
+	ChatUnread(ctx context.Context, uid int64) (int, error)
 }
 
 // Options — настройки хаба. Нулевые значения заменяются разумными по умолчанию.
@@ -90,11 +96,14 @@ type Hub struct {
 	ctx    context.Context // для фоновой работы планировщика; отменяется в Shutdown
 	cancel context.CancelFunc
 
-	locks [lockStripes]sync.Mutex
+	locks     [lockStripes]sync.Mutex // операции над лотом
+	chatLocks [lockStripes]sync.Mutex // операции над диалогом
+	chat      chatLimiter
 
 	mu      sync.RWMutex
 	clients map[*client]struct{}
 	rooms   map[int64]map[*client]struct{}
+	users   map[int64]map[*client]struct{} // соединения по пользователям (для чата)
 	closing bool
 	wg      sync.WaitGroup // живые клиенты
 
@@ -131,6 +140,7 @@ func New(store Store, opts Options) *Hub {
 		log:     base.With(zap.String("component", logging.ComponentLive)),
 		clients: map[*client]struct{}{},
 		rooms:   map[int64]map[*client]struct{}{},
+		users:   map[int64]map[*client]struct{}{},
 		timers:  map[int64]*timerEntry{},
 	}
 	h.ctx, h.cancel = context.WithCancel(context.Background())
@@ -261,6 +271,14 @@ func (h *Hub) register(c *client) bool {
 		return false
 	}
 	h.clients[c] = struct{}{}
+	if c.uid > 0 {
+		set := h.users[c.uid]
+		if set == nil {
+			set = map[*client]struct{}{}
+			h.users[c.uid] = set
+		}
+		set[c] = struct{}{}
+	}
 	h.wg.Add(1)
 	return true
 }
@@ -268,6 +286,12 @@ func (h *Hub) register(c *client) bool {
 func (h *Hub) unregister(c *client) {
 	h.mu.Lock()
 	delete(h.clients, c)
+	if set := h.users[c.uid]; set != nil {
+		delete(set, c)
+		if len(set) == 0 {
+			delete(h.users, c.uid)
+		}
+	}
 	for id := range c.subs {
 		if room := h.rooms[id]; room != nil {
 			delete(room, c)

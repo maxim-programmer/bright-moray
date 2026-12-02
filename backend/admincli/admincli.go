@@ -194,7 +194,7 @@ func Create(ctx context.Context, q *db.Queries, c *Console) error {
 }
 
 // Delete — make admin-delete, откат admin-create. Аккаунт, созданный командой admin-create и
-// не имеющий лотов и ставок, удаляется целиком; иначе у пользователя снимается роль admin.
+// не имеющий лотов, ставок и переписки, удаляется целиком; иначе у пользователя снимается роль admin.
 func Delete(ctx context.Context, q *db.Queries, c *Console, assumeYes bool) error {
 	login, err := c.askUsername()
 	if err != nil {

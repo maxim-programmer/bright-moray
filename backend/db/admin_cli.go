@@ -77,7 +77,8 @@ func (q *Queries) CLIGrantAdmin(ctx context.Context, username, passwordHash stri
 		return res, err
 	default:
 		if _, err := tx.ExecContext(ctx, `
-			UPDATE users SET password = $2, role = 'admin', blocked_at = NULL, blocked_reason = NULL, blocked_by = NULL
+			UPDATE users SET password = $2, role = 'admin', blocked_at = NULL, blocked_reason = NULL, blocked_by = NULL,
+			                 frozen_at = NULL, frozen_reason = NULL, frozen_by = NULL
 			WHERE id = $1`, id, passwordHash); err != nil {
 			return res, mapErr(err)
 		}
@@ -102,7 +103,7 @@ func (q *Queries) CLIGrantAdmin(ctx context.Context, username, passwordHash stri
 }
 
 // CLIRevokeAdmin реализует «make admin-delete» — откат admin-create. Аккаунт, который создала
-// команда и которым не пользовались как обычным (нет лотов и ставок), удаляется целиком; во всех
+// команда и которым не пользовались как обычным (нет лотов, ставок и переписки), удаляется целиком; во всех
 // остальных случаях у пользователя снимается только роль admin.
 func (q *Queries) CLIRevokeAdmin(ctx context.Context, username string) (CLIResult, error) {
 	var res CLIResult
@@ -125,16 +126,18 @@ func (q *Queries) CLIRevokeAdmin(ctx context.Context, username string) (CLIResul
 	}
 
 	var createdByCLI bool
-	var lots, bids int
+	var lots, bids, chats int
 	if err := tx.QueryRowContext(ctx, `SELECT
 		EXISTS (SELECT 1 FROM events WHERE type = $2 AND user_id = $1),
 		(SELECT COUNT(*) FROM lots WHERE author_id = $1),
-		(SELECT COUNT(*) FROM bids WHERE user_id = $1)`, id, model.EvAdminCLICreated).
-		Scan(&createdByCLI, &lots, &bids); err != nil {
+		(SELECT COUNT(*) FROM bids WHERE user_id = $1),
+		(SELECT COUNT(*) FROM chat_participants WHERE user_id = $1)`, id, model.EvAdminCLICreated).
+		Scan(&createdByCLI, &lots, &bids, &chats); err != nil {
 		return res, err
 	}
 
-	if createdByCLI && lots == 0 && bids == 0 {
+	// переписка не удаляется вместе с аккаунтом: при наличии диалогов администратора только понижаем
+	if createdByCLI && lots == 0 && bids == 0 && chats == 0 {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM users WHERE id = $1`, id); err != nil {
 			return res, mapErr(err)
 		}

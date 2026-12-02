@@ -211,6 +211,10 @@ func (c *client) handle(data []byte) {
 		c.reply(unsubscribedMsg{Type: "unsubscribed", LotID: m.LotID, ReqID: m.ReqID})
 	case "bid":
 		c.bid(m)
+	case "chat_send":
+		c.chatSend(m)
+	case "chat_read":
+		c.chatRead(m)
 	default:
 		c.replyError("unknown_type", "Неизвестный тип сообщения", m.ReqID, 0)
 	}

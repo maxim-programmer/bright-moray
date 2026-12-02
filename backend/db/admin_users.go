@@ -28,6 +28,7 @@ func (q *Queries) BlockedReason(ctx context.Context, id int64) (string, error) {
 
 const adminUserSelect = `SELECT u.id, u.username, u.name, COALESCE(u.dorm_id, 0), u.created_at,
 	u.role, u.blocked_at, COALESCE(u.blocked_reason, ''), u.blocked_by,
+	u.frozen_at, COALESCE(u.frozen_reason, ''), u.frozen_by,
 	(SELECT COUNT(*) FROM lots WHERE author_id = u.id),
 	(SELECT COUNT(*) FROM bids WHERE user_id = u.id),
 	(SELECT MAX(e.created_at) FROM events e WHERE e.user_id = u.id OR e.actor_id = u.id)
@@ -36,10 +37,12 @@ const adminUserSelect = `SELECT u.id, u.username, u.name, COALESCE(u.dorm_id, 0)
 func scanAdminUser(row interface{ Scan(...any) error }) (model.AdminUser, error) {
 	var u model.AdminUser
 	var created time.Time
-	var blockedAt, last sql.NullTime
-	var blockedBy sql.NullInt64
+	var blockedAt, frozenAt, last sql.NullTime
+	var blockedBy, frozenBy sql.NullInt64
 	err := row.Scan(&u.ID, &u.Username, &u.Name, &u.DormID, &created,
-		&u.Role, &blockedAt, &u.BlockedReason, &blockedBy, &u.LotsCount, &u.BidsCount, &last)
+		&u.Role, &blockedAt, &u.BlockedReason, &blockedBy,
+		&frozenAt, &u.FrozenReason, &frozenBy,
+		&u.LotsCount, &u.BidsCount, &last)
 	if err != nil {
 		return u, err
 	}
@@ -53,6 +56,15 @@ func scanAdminUser(row interface{ Scan(...any) error }) (model.AdminUser, error)
 	if blockedBy.Valid {
 		v := blockedBy.Int64
 		u.BlockedBy = &v
+	}
+	u.Frozen = frozenAt.Valid
+	if frozenAt.Valid {
+		v := ms(frozenAt.Time)
+		u.FrozenAt = &v
+	}
+	if frozenBy.Valid {
+		v := frozenBy.Int64
+		u.FrozenBy = &v
 	}
 	if last.Valid {
 		v := ms(last.Time)
@@ -188,6 +200,72 @@ func (q *Queries) UnblockUser(ctx context.Context, adminID, userID int64) error 
 	}
 	if err := insertEvent(ctx, tx, EventInput{
 		Type: model.EvUserUnblocked, UserID: userID, ActorID: adminID, ByAdmin: true,
+	}); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// FreezeUser замораживает аккаунт: пользователь по-прежнему входит и делает ставки,
+// но не может писать в чат. Администратора заморозить нельзя.
+func (q *Queries) FreezeUser(ctx context.Context, adminID, userID int64, reason string) error {
+	tx, err := q.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	var role string
+	var frozen bool
+	err = tx.QueryRowContext(ctx,
+		`SELECT role, frozen_at IS NOT NULL FROM users WHERE id = $1 FOR UPDATE`, userID).Scan(&role, &frozen)
+	if err != nil {
+		return mapErr(err)
+	}
+	switch {
+	case role == model.RoleAdmin:
+		return model.Errf(409, "forbidden_target", "Администратора заморозить нельзя")
+	case frozen:
+		return model.Errf(409, "already_frozen", "Пользователь уже заморожен")
+	}
+	r := sql.NullString{String: reason, Valid: reason != ""}
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE users SET frozen_at = now(), frozen_reason = $2, frozen_by = $3 WHERE id = $1`,
+		userID, r, adminID); err != nil {
+		return mapErr(err)
+	}
+	if err := insertEvent(ctx, tx, EventInput{
+		Type: model.EvUserFrozen, UserID: userID, ActorID: adminID, ByAdmin: true,
+		Details: map[string]any{"reason": reason},
+	}); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// UnfreezeUser снимает заморозку.
+func (q *Queries) UnfreezeUser(ctx context.Context, adminID, userID int64) error {
+	tx, err := q.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	var frozen bool
+	err = tx.QueryRowContext(ctx,
+		`SELECT frozen_at IS NOT NULL FROM users WHERE id = $1 FOR UPDATE`, userID).Scan(&frozen)
+	if err != nil {
+		return mapErr(err)
+	}
+	if !frozen {
+		return model.Errf(409, "not_frozen", "Пользователь не заморожен")
+	}
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE users SET frozen_at = NULL, frozen_reason = NULL, frozen_by = NULL WHERE id = $1`, userID); err != nil {
+		return mapErr(err)
+	}
+	if err := insertEvent(ctx, tx, EventInput{
+		Type: model.EvUserUnfrozen, UserID: userID, ActorID: adminID, ByAdmin: true,
 	}); err != nil {
 		return err
 	}

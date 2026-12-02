@@ -23,8 +23,9 @@ type User struct {
 	Name      string `json:"name"`
 	DormID    int16  `json:"dormId"` // 0 — общежитие не выбрано (у администратора, созданного через терминал)
 	CreatedAt int64  `json:"createdAt"`
-	Role      string `json:"role"` // user | admin
-	Blocked   bool   `json:"-"`    // заблокированный пользователь не может войти и пользоваться сервисом
+	Role      string `json:"role"`   // user | admin
+	Blocked   bool   `json:"-"`      // заблокированный пользователь не может войти и пользоваться сервисом
+	Frozen    bool   `json:"frozen"` // замороженный пользователь входит и работает, но не может писать в чат
 }
 
 // IsAdmin сообщает, что у пользователя роль администратора.
@@ -154,6 +155,15 @@ func Errf(status int, code, format string, a ...any) *APIError {
 // идёт второй строкой.
 func BlockedMessage(reason string) string {
 	const base = "Ваш аккаунт заблокирован администратором"
+	if reason == "" {
+		return base
+	}
+	return base + ".\nПричина: " + reason
+}
+
+// FrozenMessage — текст ошибки account_frozen (замороженный аккаунт не может писать в чат).
+func FrozenMessage(reason string) string {
+	const base = "Ваш аккаунт заморожен администратором: писать в чате нельзя"
 	if reason == "" {
 		return base
 	}

@@ -33,6 +33,10 @@ type Handler struct {
 	// хеш-пустышка: сравниваем с ним, когда пользователь не найден,
 	// чтобы время ответа не выдавало существование никнейма
 	dummyHash []byte
+
+	// чат: поиск людей и создание диалогов (отправку сообщений ограничивает хаб)
+	chatSearchRate *limiter
+	chatOpenRate   *limiter
 }
 
 // Option настраивает Handler.
@@ -66,6 +70,9 @@ func New(q *db.Queries, cfg config.Config, opts ...Option) *Handler {
 		loginRate:  newLimiter(10, 5*time.Minute),
 		uploadRate: newLimiter(40, 10*time.Minute),
 		dummyHash:  mustHash("dummy-password"),
+
+		chatSearchRate: newLimiter(60, time.Minute),
+		chatOpenRate:   newLimiter(30, time.Hour),
 	}
 	for _, o := range opts {
 		o(h)
@@ -246,6 +253,7 @@ func SetupRoutes(mux *http.ServeMux, h *Handler) {
 	mux.HandleFunc("GET /api/categories", h.GetCategories)
 	mux.HandleFunc("GET /api/dorms", h.GetDorms)
 
+	setupChatRoutes(mux, h)
 	setupAdminRoutes(mux, h)
 
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {

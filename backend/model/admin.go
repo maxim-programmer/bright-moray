@@ -9,6 +9,9 @@ type AdminUser struct {
 	BlockedAt     *int64 `json:"blockedAt"`
 	BlockedReason string `json:"blockedReason,omitempty"`
 	BlockedBy     *int64 `json:"blockedBy,omitempty"`
+	FrozenAt      *int64 `json:"frozenAt"`
+	FrozenReason  string `json:"frozenReason,omitempty"`
+	FrozenBy      *int64 `json:"frozenBy,omitempty"`
 	LotsCount     int    `json:"lotsCount"`
 	BidsCount     int    `json:"bidsCount"`
 	LastActivity  *int64 `json:"lastActivity"`

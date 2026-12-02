@@ -41,7 +41,7 @@
 Правила: никнейм 3–32 (буквы/цифры/`_.-`, без учёта регистра уникален);
 пароль 6–72 байта; `dormId` — из `/dorms`. Telegram не запрашивается и не хранится.
 
-`User = { id, username, name, dormId, createdAt, role }` — отдаётся только владельцу.
+`User = { id, username, name, dormId, createdAt, role, frozen }` — отдаётся только владельцу.
 `role`: `user` или `admin` (администраторов назначает только команда `make admin-create`, см. «Админ-панель»).
 Администратор, созданный командой, может не иметь общежития (`dormId: 0`).
 
@@ -186,9 +186,10 @@ durationSec, antiSnipeWindowSec, antiSnipeExtendSec, startsAt|null, hidden?, mod
 при подключении: без неё можно следить за лотами, но не ставить. Браузер откроет сокет сам:
 `new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/ws')`.
 Запросы с чужого `Origin` отклоняются (403); дополнительные источники — переменная `WS_ALLOWED_ORIGINS`.
-Лимиты: сообщение ≤ 4 КБ, ≤ 50 подписок на соединение, ≤ 100 сообщений за 10 с (иначе `rate_limited`,
+Лимиты: сообщение ≤ 16 КБ, ≤ 50 подписок на соединение, ≤ 100 сообщений за 10 с (иначе `rate_limited`,
 при многократном превышении соединение закрывается кодом 1008). Пользователь определяется один раз, при
-рукопожатии (по access-cookie); дальше соединение не перепроверяется. Сервер шлёт ping каждые 25 с (браузер отвечает
+рукопожатии (по access-cookie); дальше соединение не перепроверяется. Заблокированный пользователь подключается как
+аноним, а при блокировке его открытые сокеты закрываются (кодом 1008). Сервер шлёт ping каждые 25 с (браузер отвечает
 сам); молчащее соединение закрывается через 60 с. Реалтайм работает в одном экземпляре бэкенда.
 
 **Клиент → сервер**
@@ -198,6 +199,8 @@ durationSec, antiSnipeWindowSec, antiSnipeExtendSec, startsAt|null, hidden?, mod
 | `{ "type": "unsubscribe", "lotId": 12 }` | `unsubscribed` |
 | `{ "type": "bid", "lotId": 12, "amount": 1500, "reqId": "2" }` | `bid_ok` или `error` (правила и коды те же, что у REST) |
 | `{ "type": "ping" }` | `pong` с серверным временем |
+| `{ "type": "chat_send", "dialogId": 5, "body": "Привет", "reqId": "3" }` | `chat_sent` или `error` (нужна сессия; см. «Внутренний чат») |
+| `{ "type": "chat_read", "dialogId": 5, "upTo": 120, "reqId": "4" }` | `chat_read_ok` или `error`; `upTo` — id последнего прочитанного сообщения (0 или без поля — весь диалог) |
 
 `reqId` — необязательная метка до 64 символов, возвращается в ответе. Ставить можно и через REST — оба пути
 равноценны, события рассылаются в любом случае.
@@ -212,7 +215,13 @@ durationSec, antiSnipeWindowSec, antiSnipeExtendSec, startsAt|null, hidden?, mod
 | `lot_finished` | `lotId, lot, now` | аукцион закончился по таймеру сервера |
 | `lot_cancelled` | `lotId, lot, now` | автор отменил лот |
 | `unsubscribed`, `pong` | `lotId` / `now` | ответы |
-| `error` | `code, message, reqId?, lotId?` | отказ; коды REST (`bid_too_low`, `lot_closed`, …) и служебные: `bad_json`, `bad_request`, `validation`, `unauthorized`, `unknown_type`, `not_found`, `too_many_subscriptions`, `rate_limited`, `internal` |
+| `chat_sent` | `dialogId, message, now, reqId?` | ответ на `chat_send`: сообщение записано |
+| `chat_message` | `dialogId, message, dialog?, unread?, now` | новое сообщение в диалоге: от собеседника, системное или моё с другой вкладки. `dialog` — диалог глазами получателя (чтобы показать новый диалог в списке), `unread` — всего непрочитанных |
+| `chat_read_ok` | `dialogId, readId, dialogUnread, unread, reqId?` | ответ на `chat_read` |
+| `chat_read` | `dialogId, readId, dialogUnread, unread` | я прочитал диалог в другой вкладке |
+| `chat_peer_read` | `dialogId, userId, readId` | собеседник прочитал диалог до сообщения `readId` |
+| `chat_dialog` | `dialog` | диалог изменился (блокировка собеседника) |
+| `error` | `code, message, reqId?, lotId?, dialogId?` | отказ; коды REST (`bid_too_low`, `lot_closed`, …) и служебные: `bad_json`, `bad_request`, `validation`, `unauthorized`, `unknown_type`, `not_found`, `too_many_subscriptions`, `rate_limited`, `internal`; для чата — см. «Внутренний чат» |
 
 `lot` в событиях — публичное состояние `{ id, status, currentPrice, minBid, bidsCount, leaderId, endsAt }`,
 одинаковое для всех. Полей, зависящих от зрителя (`myMaxBid`, `contact`), там нет: получив `lot_finished`,
@@ -224,6 +233,45 @@ durationSec, antiSnipeWindowSec, antiSnipeExtendSec, startsAt|null, hidden?, mod
 принудительно завершить (`lot_finished`) или отменить (`lot_cancelled`) идущий аукцион. Подписаться на лот,
 не прошедший модерацию, нельзя (`not_found`). При обрыве соединения переподключитесь и снова
 отправьте `subscribe` — снимок восстановит актуальное состояние (пропущенные события заново не присылаются).
+
+## Внутренний чат (нужна сессия)
+Вместо Telegram: личные диалоги внутри платформы. Один диалог на пару пользователей. Сообщения доставляются
+по WebSocket (см. выше), история, «прочитано» и счётчики хранятся в БД; всё, что делается по сокету, доступно и через REST.
+
+```
+Dialog  = { id, peer: { id, username, name }, lastMessage: Message|null, unread, myReadId, peerReadId,
+            blockedByMe, blockedMe, createdAt, updatedAt }
+Message = { id, dialogId, senderId|null, kind: "text"|"system", body, lotId?, createdAt }
+```
+`senderId = null` и `kind = "system"` — системное сообщение (итог аукциона). «Прочитано»: моё сообщение прочитано
+собеседником, если его `id ≤ peerReadId`. `unread` — чужие (и системные) сообщения с `id > myReadId`.
+
+| Метод | Путь | Тело / ответ |
+|---|---|---|
+| GET | `/chat/dialogs` | `{ dialogs: [Dialog], unread }` — диалоги с сообщениями, свежие сверху (до 100); `unread` — всего непрочитанных |
+| GET | `/chat/unread` | `{ unread }` — для счётчика на плавающей кнопке |
+| GET | `/chat/users?q=` | `{ users: [{ id, username, name, dialogId? }] }` — поиск по имени и никнейму **среди жильцов своего общежития** (до 20; без себя и заблокированных; пустой `q` — первые по алфавиту; `dialogId` — диалог уже есть) |
+| POST | `/chat/dialogs` | `{ userId }` → `Dialog` — открыть диалог (при необходимости создать пустой; в списке он появится после первого сообщения) |
+| GET | `/chat/dialogs/{id}` | `Dialog` |
+| GET | `/chat/dialogs/{id}/messages?before=&limit=` | `{ messages: [Message], hasMore, myReadId, peerReadId }` — от старых к новым; `before` — id сообщения, выше которого не брать (подгрузка вверх); `limit` по умолчанию 50, максимум 100 |
+| POST | `/chat/dialogs/{id}/messages` | `{ body }` → 201 `Message` (то же, что `chat_send`) |
+| POST | `/chat/dialogs/{id}/read` | `{ upTo? }` → `{ dialogId, readId, dialogUnread, unread }` |
+| POST | `/chat/dialogs/{id}/block` | → `Dialog` с `blockedByMe: true` — заблокировать собеседника |
+| DELETE | `/chat/dialogs/{id}/block` | → `Dialog` — разблокировать |
+
+Диалог можно начать с жильцом своего общежития (`403 other_dorm` — с чужим) или с тем, с кем был завершённый
+аукцион (продавец ↔ победитель). Чужой или несуществующий диалог — `404 not_found`.
+
+**Лимиты и запреты** (проверяет сервер; коды одинаковы для REST и `error` в WebSocket):
+* текст сообщения 1–1000 символов, пробелы по краям и управляющие символы убираются (`400 validation`);
+* не больше 15 сообщений за 30 секунд с пользователя (`429 rate_limited`); поиск — 60 запросов в минуту, новые диалоги — 30 в час;
+* заблокированный не пишет (`403 account_blocked`), замороженный — тоже (`403 account_frozen`, и новых диалогов не начинает; читать может);
+* заблокировать собеседника можно в любой момент: пока блокировка включена, писать в диалог нельзя ни ему (`403 blocked_by_peer`),
+  ни самому блокирующему (`403 you_blocked_peer`); системные сообщения при этом приходят;
+* писать забаненному нельзя (`403 recipient_unavailable`).
+
+Событие `chat_message` приходит обоим участникам на все их открытые вкладки, кроме вкладки-отправителя (она получает
+`chat_sent`); сообщения одного диалога приходят в порядке записи в БД.
 
 ## Админ-панель (`/api/admin/*`, только роль `admin`)
 
@@ -239,7 +287,7 @@ durationSec, antiSnipeWindowSec, antiSnipeExtendSec, startsAt|null, hidden?, mod
 | Команда | Что делает |
 |---|---|
 | `make admin-create` | Спрашивает `username` и пароль (повтор пароля — в интерактивном режиме). Нет такого пользователя — дополнительно спрашивает имя (необязательно, Enter — пропустить) и создаёт пользователя с ролью `admin`; есть — меняет роль на `admin`, остальные данные не трогает. Хеш пароля (bcrypt) сохраняется в PostgreSQL в обоих случаях; у существующего пользователя сессии отзываются, блокировка снимается |
-| `make admin-delete` | Откат (спрашивает `username` и подтверждение). Аккаунт, который создала `admin-create` и у которого нет лотов и ставок, удаляется; иначе снимается только роль `admin` |
+| `make admin-delete` | Откат (спрашивает `username` и подтверждение). Аккаунт, который создала `admin-create` и у которого нет лотов, ставок и переписки, удаляется; иначе снимается только роль `admin` |
 
 Вход — на общей странице входа по `username`. Правила `username` те же, что при регистрации.
 Для запуска без Docker:
@@ -255,9 +303,11 @@ durationSec, antiSnipeWindowSec, antiSnipeExtendSec, startsAt|null, hidden?, mod
 | GET | `/admin/users/{id}/bids` | История ставок → `{ bids: [{ id, lotId, lotTitle, lotStatus, amount, createdAt, leading }], … }` |
 | POST | `/admin/users/{id}/block` | `{ reason? }` → `AdminUser`; отзывает все сессии. Администратора и себя заблокировать нельзя (409) |
 | POST | `/admin/users/{id}/unblock` | → `AdminUser` |
+| POST | `/admin/users/{id}/freeze` | `{ reason? }` → `AdminUser`; заморозка: вход и ставки работают, но писать в чат и начинать диалоги нельзя (`403 account_frozen`). Администратора и себя заморозить нельзя (409) |
+| POST | `/admin/users/{id}/unfreeze` | → `AdminUser` |
 
-`AdminUser = { id, username, name, dormId, createdAt, role, blocked, blockedAt, blockedReason?, blockedBy?,
-lotsCount, bidsCount, lastActivity }`.
+`AdminUser = { id, username, name, dormId, createdAt, role, frozen, blocked, blockedAt, blockedReason?, blockedBy?,
+frozenAt, frozenReason?, frozenBy?, lotsCount, bidsCount, lastActivity }`.
 
 ### Модерация лотов
 | Метод | Путь | Описание |
