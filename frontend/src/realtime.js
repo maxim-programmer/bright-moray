@@ -1,9 +1,10 @@
 // Реалтайм по WebSocket (протокол — docs/API.md, раздел «WebSocket»).
 //
-// Одно соединение на вкладку. Открывается при первой подписке на лот и закрывается,
-// когда подписок не осталось. При обрыве переподключается с экспоненциальной задержкой
-// 1 с → 30 с (с джиттером) и заново шлёт subscribe на все открытые лоты: пропущенные
-// события сервер не присылает, их заменяет snapshot.
+// Одно соединение на вкладку — общее для торгов и чата. Открывается при первой подписке на лот
+// или когда пользователь вошёл (чату сокет нужен всегда, пока есть сессия), и закрывается, когда
+// не нужно ни то ни другое. При обрыве переподключается с экспоненциальной задержкой 1 с → 30 с
+// (с джиттером) и заново шлёт subscribe на все открытые лоты: пропущенные события сервер не
+// присылает, их заменяет snapshot (чат после переподключения сам перечитывает данные по REST).
 
 import { reactive } from 'vue'
 import { state, setServerTime } from './store'
@@ -12,6 +13,7 @@ import { api } from './api'
 const MIN_DELAY_MS = 1000
 const MAX_DELAY_MS = 30000
 const IDLE_CLOSE_MS = 5000 // при переходе между лотами не рвём соединение сразу
+const CHAT_REPLY_MS = 10000 // столько ждём ответа на chat_send / chat_read
 
 export const realtime = reactive({
   connected: false, // сокет открыт и прислал hello
@@ -27,6 +29,36 @@ let reconnectTimer = null
 let idleTimer = null
 let reqSeq = 0
 let anonRetries = 0 // переподключений «вошли, а сокет анонимный» подряд — не больше одного
+
+let chatEnabled = false // пользователь вошёл: держим сокет открытым ради чата
+const chatListeners = new Set() // (message) => void — события chat_* и hello
+const pending = new Map() // reqId → { resolve, reject, timer } для chat_send / chat_read
+
+// Сокет нужен, пока есть подписки на лоты или включён чат
+function wanted() {
+  return subscriptions.size > 0 || chatEnabled
+}
+
+function emitChat(message) {
+  for (const listener of [...chatListeners]) listener(message)
+}
+
+// Ответа на запрос уже не будет (сокет закрылся): ждущие получают ошибку
+function failPending() {
+  for (const [reqId, entry] of pending) {
+    clearTimeout(entry.timer)
+    entry.reject(new RealtimeError('network', 'Связь с сервером прервалась'))
+    pending.delete(reqId)
+  }
+}
+
+// Ошибка запроса по сокету: code — код сервера (как в REST) или 'network' / 'not_connected'
+export class RealtimeError extends Error {
+  constructor(code, message) {
+    super(message)
+    this.code = code
+  }
+}
 
 function wsUrl() {
   return (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/ws'
@@ -47,7 +79,7 @@ function sendSubscribe(lotId) {
 function connect() {
   clearTimeout(reconnectTimer)
   reconnectTimer = null
-  if (socket || subscriptions.size === 0) return
+  if (socket || !wanted()) return
 
   let ws
   try {
@@ -89,6 +121,22 @@ function connect() {
           })
           .catch(() => {}) // конец сессии уже обработал store, сетевые ошибки не важны
       }
+      emitChat(message) // чат перечитывает пропущенное, пока сокета не было
+      return
+    }
+
+    // Ответы на chat_send / chat_read (и их ошибки) находим по reqId
+    if (message.reqId != null && pending.has(message.reqId)) {
+      const entry = pending.get(message.reqId)
+      pending.delete(message.reqId)
+      clearTimeout(entry.timer)
+      if (message.type === 'error') entry.reject(new RealtimeError(message.code || 'error', message.message || 'Ошибка сервера'))
+      else entry.resolve(message)
+      return
+    }
+
+    if (typeof message.type === 'string' && message.type.startsWith('chat_')) {
+      emitChat(message)
       return
     }
 
@@ -102,6 +150,7 @@ function connect() {
     if (socket !== ws) return
     socket = null
     realtime.connected = false
+    failPending()
     scheduleReconnect()
   }
 
@@ -110,7 +159,7 @@ function connect() {
 }
 
 function scheduleReconnect() {
-  if (reconnectTimer || subscriptions.size === 0) return
+  if (reconnectTimer || !wanted()) return
   const base = Math.min(MAX_DELAY_MS, MIN_DELAY_MS * 2 ** attempt)
   attempt++
   // «равный джиттер»: от половины до полной задержки, чтобы клиенты не ломились разом
@@ -126,6 +175,7 @@ function disconnect() {
     const ws = socket
     socket = null
     realtime.connected = false
+    failPending()
     ws.close(1000)
   }
 }
@@ -163,18 +213,69 @@ export function subscribeLot(lotId, handler) {
     if (current.size > 0) return
     subscriptions.delete(lotId)
     send({ type: 'unsubscribe', lotId })
-    if (subscriptions.size === 0) {
+    if (!wanted()) {
       clearTimeout(idleTimer)
       idleTimer = setTimeout(() => {
-        if (subscriptions.size === 0) disconnect()
+        if (!wanted()) disconnect()
       }, IDLE_CLOSE_MS)
     }
   }
 }
 
+/* ---------- Чат ---------- */
+
+// Включить или выключить чат (store вызывает при входе и выходе). Пока чат включён, сокет
+// открыт даже без подписок на лоты: сервер доставляет сообщения на все соединения пользователя.
+export function setChatEnabled(enabled) {
+  enabled = Boolean(enabled)
+  if (chatEnabled === enabled) return
+  chatEnabled = enabled
+  if (enabled) {
+    clearTimeout(idleTimer)
+    idleTimer = null
+    connect()
+  } else if (!wanted()) {
+    disconnect()
+  }
+}
+
+// Подписка на события чата: chat_message, chat_read, chat_peer_read, chat_dialog и hello
+// (после hello стоит перечитать данные — пока сокета не было, события могли потеряться).
+export function onChatEvent(listener) {
+  chatListeners.add(listener)
+  return () => chatListeners.delete(listener)
+}
+
+// Сокет открыт и сервер узнал пользователя — запросы чата можно слать по нему
+export function chatSocketReady() {
+  return Boolean(socket && socket.readyState === WebSocket.OPEN && realtime.connected && realtime.userId != null)
+}
+
+// Запрос чата по сокету (chat_send / chat_read). Промис получит ответ сервера (chat_sent,
+// chat_read_ok) или RealtimeError. Код 'not_connected' — запрос не отправлен (можно повторить по REST);
+// 'network' / 'timeout' — отправлен, но ответа нет: сообщение могло записаться, повторять нельзя.
+export function chatRequest(message) {
+  if (!chatSocketReady()) {
+    return Promise.reject(new RealtimeError('not_connected', 'Нет соединения с сервером'))
+  }
+  const reqId = 'c' + ++reqSeq
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      pending.delete(reqId)
+      reject(new RealtimeError('timeout', 'Сервер не ответил'))
+    }, CHAT_REPLY_MS)
+    pending.set(reqId, { resolve, reject, timer })
+    if (!send({ ...message, reqId })) {
+      clearTimeout(timer)
+      pending.delete(reqId)
+      reject(new RealtimeError('not_connected', 'Нет соединения с сервером'))
+    }
+  })
+}
+
 // Если вкладка снова видна или сеть вернулась, а мы ждём переподключения — не тянем время
 function reconnectNow() {
-  if (!socket && subscriptions.size > 0) {
+  if (!socket && wanted()) {
     attempt = 0
     connect()
   }

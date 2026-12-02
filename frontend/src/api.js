@@ -183,7 +183,21 @@ export const api = {
   createLot: (data) => request('POST', '/api/lots', data), // data.images — от 1 до 5 url, первый главный
   // Автор задаёт полный набор фото (порядок важен, первое — главное). Пока аукцион не начался
   // (pending, rejected, approved); одобренный или отклонённый лот возвращается на модерацию.
-  setLotImages: (id, images) => request('PUT', `/api/lots/${id}/images`, { images }) // → Lot
+  setLotImages: (id, images) => request('PUT', `/api/lots/${id}/images`, { images }), // → Lot
+
+  // внутренний чат (docs/API.md, «Внутренний чат»). Отправка и «прочитано» обычно идут по WebSocket
+  // (realtime.js), REST — запасной путь, когда сокет не подключён
+  chatDialogs: () => request('GET', '/api/chat/dialogs'), // { dialogs, unread }
+  chatUnread: () => request('GET', '/api/chat/unread'), // { unread }
+  chatUsers: (q) => request('GET', `/api/chat/users${qs({ q })}`), // { users: [{ id, username, name, dialogId? }] } — своё общежитие
+  openChatDialog: (userId) => request('POST', '/api/chat/dialogs', { userId }), // → Dialog
+  chatDialog: (id) => request('GET', `/api/chat/dialogs/${id}`), // → Dialog
+  chatMessages: (id, params) => request('GET', `/api/chat/dialogs/${id}/messages${qs(params)}`), // before, limit → { messages, hasMore, myReadId, peerReadId }
+  sendChatMessage: (id, body) => request('POST', `/api/chat/dialogs/${id}/messages`, { body }), // → Message
+  chatRead: (id, upTo) => request('POST', `/api/chat/dialogs/${id}/read`, upTo ? { upTo } : {}), // → { dialogId, readId, dialogUnread, unread }
+  blockChatPeer: (id) => request('POST', `/api/chat/dialogs/${id}/block`), // → Dialog
+  unblockChatPeer: (id) => request('DELETE', `/api/chat/dialogs/${id}/block`), // → Dialog
+  reportChatDialog: (id, reason) => request('POST', `/api/chat/dialogs/${id}/report`, { reason }) // → { id, status, attached }
 }
 
 // Админ-панель (/api/admin/*, только роль admin). Списки постраничные: { <ключ>, total, page, pageSize, totalPages }.
@@ -199,6 +213,15 @@ export const adminApi = {
   userBids: (id, params) => request('GET', `${A}/users/${id}/bids${qs(params)}`),
   blockUser: (id, reason) => request('POST', `${A}/users/${id}/block`, { reason }),
   unblockUser: (id) => request('POST', `${A}/users/${id}/unblock`),
+  freezeUser: (id, reason) => request('POST', `${A}/users/${id}/freeze`, { reason }), // чат закрыт, вход и ставки работают
+  unfreezeUser: (id) => request('POST', `${A}/users/${id}/unfreeze`),
+
+  // жалобы на чат. Переписку можно читать только через жалобу; каждое чтение (evidence, messages) пишется в журнал
+  chatReports: (params) => request('GET', `${A}/chat/reports${qs(params)}`), // status, userId, page → { reports, … }
+  chatReport: (id) => request('GET', `${A}/chat/reports/${id}`), // { report } — без текста переписки
+  chatEvidence: (id) => request('GET', `${A}/chat/reports/${id}/evidence`), // { report, messages, hasMore }
+  chatReportMessages: (id, params) => request('GET', `${A}/chat/reports/${id}/messages${qs(params)}`), // before, limit
+  resolveChatReport: (id, data) => request('POST', `${A}/chat/reports/${id}/resolve`, data), // { status, resolution? } → { report }
 
   // модерация лотов
   lots: (params) => request('GET', `${A}/lots${qs(params)}`), // status, q, page

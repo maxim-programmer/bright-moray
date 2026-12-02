@@ -6,6 +6,7 @@ import Gallery from '../components/Gallery.vue'
 import PhotoEditor from '../components/PhotoEditor.vue'
 import { api } from '../api'
 import { realtime, subscribeLot } from '../realtime'
+import { openContact } from '../chat'
 import { isLive } from '../status'
 import { formatDuration } from '../auctionParams'
 import { fromImages, isChanged, releasePreviews, uploadAll } from '../photos'
@@ -542,9 +543,13 @@ async function openRandom() {
               <b>{{ formatDate(lot.endsAt) }}</b>
             </div>
           </div>
-          <!-- Контакты сервер присылает только продавцу и победителю -->
+          <!-- Контакты сервер присылает только продавцу и победителю; связь — во внутреннем чате -->
           <div v-if="lot.contact" class="contact-box">
             {{ lot.contact.role }}: <b>{{ lot.contact.name }}</b>
+            <div class="contact-actions">
+              <button class="button small" type="button" @click="openContact(lot.contact)">Написать</button>
+              <span class="muted small">Договоритесь о встрече в чате на сайте</span>
+            </div>
           </div>
           <p v-if="lot.moderationReason" class="moderation-reason">Комментарий администратора: {{ lot.moderationReason }}</p>
           <div v-if="error" class="error">{{ error }}</div>

@@ -1,5 +1,6 @@
 <script setup>
 import AppHeader from './components/AppHeader.vue'
+import ChatWidget from './components/chat/ChatWidget.vue'
 import { state } from './store'
 </script>
 
@@ -10,4 +11,6 @@ import { state } from './store'
     <!-- ключ по path, а не fullPath: смена фильтров (query) не пересоздаёт страницу -->
     <router-view :key="$route.path" />
   </main>
+  <!-- плавающая кнопка чата: видна только вошедшему пользователю -->
+  <ChatWidget />
 </template>
