@@ -7,7 +7,6 @@ const router = useRouter()
 const form = reactive({
   name: '',
   username: '',
-  telegram: '',
   dormId: '',
   password: '',
   confirm: ''
@@ -41,13 +40,6 @@ async function submit() {
     <label class="field">
       Никнейм
       <input v-model="form.username" type="text" autocomplete="username" />
-    </label>
-    <label class="field">
-      Telegram
-      <div class="input-prefix">
-        <span>@</span>
-        <input v-model="form.telegram" type="text" placeholder="username" />
-      </div>
     </label>
     <label class="field">
       Общежитие

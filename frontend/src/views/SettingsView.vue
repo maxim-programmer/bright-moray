@@ -16,7 +16,7 @@ const current = computed(() => state.user)
 const user = state.user || {}
 
 // Личные данные
-const profile = reactive({ name: user.name || '', telegram: user.telegram || '', dormId: user.dormId || '' })
+const profile = reactive({ name: user.name || '', dormId: user.dormId || '' })
 const profileMsg = reactive({ error: '', done: '', busy: false })
 async function saveProfile() {
   if (profileMsg.busy) return
@@ -98,14 +98,6 @@ async function exit(everywhere) {
         <label class="field">
           Имя
           <input v-model="profile.name" type="text" autocomplete="name" />
-        </label>
-        <label class="field">
-          Telegram
-          <div class="input-prefix">
-            <span>@</span>
-            <input v-model="profile.telegram" type="text" placeholder="username" />
-          </div>
-          <span class="hint">Его увидит победитель или продавец после окончания торгов</span>
         </label>
         <label class="field">
           Общежитие

@@ -287,7 +287,6 @@ export async function logoutAll() {
 export async function updateProfile(data) {
   state.user = await api.updateProfile({
     name: data.name,
-    telegram: data.telegram,
     dormId: Number(data.dormId)
   })
 }

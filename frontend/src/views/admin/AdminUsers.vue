@@ -74,7 +74,7 @@ onMounted(load)
 <template>
   <form class="admin-bar" @submit.prevent="search">
     <label class="field grow">
-      Поиск по ID, имени, username или Telegram
+      Поиск по ID, имени или username
       <input v-model="q" type="search" placeholder="Например: 15, Иван, ivan_k" />
     </label>
     <label class="field">
@@ -104,7 +104,7 @@ onMounted(load)
     <table v-else v-stack class="admin-table">
       <thead>
         <tr>
-          <th>ID</th><th>Никнейм</th><th>Имя</th><th>Telegram</th><th>Роль</th><th>Состояние</th>
+          <th>ID</th><th>Никнейм</th><th>Имя</th><th>Роль</th><th>Состояние</th>
           <th class="num">Лотов</th><th class="num">Ставок</th><th>Регистрация</th><th>Активность</th><th></th>
         </tr>
       </thead>
@@ -113,7 +113,6 @@ onMounted(load)
           <td>{{ u.id }}</td>
           <td><router-link :to="'/admin/users/' + u.id" class="admin-link">{{ u.username }}</router-link></td>
           <td>{{ u.name }}</td>
-          <td>{{ u.telegram ? '@' + u.telegram : '—' }}</td>
           <td><span class="pill" :class="u.role === 'admin' ? 'good' : 'neutral'">{{ u.role === 'admin' ? 'Админ' : 'Пользователь' }}</span></td>
           <td><span class="pill" :class="u.blocked ? 'cancelled' : 'good'">{{ u.blocked ? 'Заблокирован' : 'Активен' }}</span></td>
           <td class="num">{{ u.lotsCount }}</td>

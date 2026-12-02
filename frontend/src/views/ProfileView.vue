@@ -56,7 +56,6 @@ async function exit() {
         <h1>{{ user.name || user.username }}</h1>
         <div class="profile-meta">
           <span>@{{ user.username }}</span>
-          <span v-if="user.telegram">Telegram: @{{ user.telegram }}</span>
           <span>{{ getDormLabel(user.dormId) }}</span>
         </div>
       </div>

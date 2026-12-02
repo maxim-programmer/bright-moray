@@ -334,33 +334,6 @@ textarea {
   resize: vertical;
 }
 
-.input-prefix {
-  display: flex;
-  align-items: center;
-  border: 1px solid var(--soft);
-  border-radius: 8px;
-  background: var(--white);
-}
-
-.input-prefix span {
-  padding-left: 14px;
-  color: var(--muted);
-}
-
-.input-prefix input {
-  border: none;
-  padding-left: 4px;
-}
-
-.input-prefix:focus-within {
-  border-color: var(--main);
-  box-shadow: 0 0 0 3px var(--light);
-}
-
-.input-prefix input:focus {
-  box-shadow: none;
-}
-
 .file-hint {
   color: var(--main);
   font-weight: 600;

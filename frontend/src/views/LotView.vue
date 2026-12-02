@@ -544,8 +544,7 @@ async function openRandom() {
           </div>
           <!-- Контакты сервер присылает только продавцу и победителю -->
           <div v-if="lot.contact" class="contact-box">
-            {{ lot.contact.role }}: <b>{{ lot.contact.name }}</b> — Telegram
-            <b>@{{ lot.contact.telegram }}</b>
+            {{ lot.contact.role }}: <b>{{ lot.contact.name }}</b>
           </div>
           <p v-if="lot.moderationReason" class="moderation-reason">Комментарий администратора: {{ lot.moderationReason }}</p>
           <div v-if="error" class="error">{{ error }}</div>

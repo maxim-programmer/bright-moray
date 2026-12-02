@@ -195,7 +195,6 @@ onMounted(async () => {
             <dt>Автор</dt>
             <dd>
               <router-link :to="'/admin/users/' + lot.authorId" class="admin-link">{{ lot.authorUsername }}</router-link>
-              <span v-if="author && author.telegram" class="muted"> · @{{ author.telegram }}</span>
             </dd>
             <dt>Категория</dt><dd>{{ category?.name || lot.category }}<template v-if="sub"> · {{ sub.name }}</template></dd>
             <dt>Стартовая цена</dt><dd>{{ formatMoney(lot.startPrice) }}</dd>

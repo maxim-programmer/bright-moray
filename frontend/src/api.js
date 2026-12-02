@@ -157,7 +157,7 @@ export const api = {
   me: () => request('GET', '/api/auth/me'), // 401, если не вошли
 
   // профиль
-  updateProfile: (data) => request('PUT', '/api/me/profile', data), // { name, telegram, dormId }
+  updateProfile: (data) => request('PUT', '/api/me/profile', data), // { name, dormId }
   changeUsername: (newUsername) => request('PUT', '/api/me/username', { newUsername }),
   changePassword: (data) => request('PUT', '/api/me/password', data), // { current, newPassword, confirm }; другие устройства сервер разлогинит
   myStats: () => request('GET', '/api/me/stats'),
