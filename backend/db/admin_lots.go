@@ -597,8 +597,8 @@ func (q *Queries) GetAuctionDetail(ctx context.Context, lotID int64) (model.Auct
 
 func (q *Queries) publicRef(ctx context.Context, id int64) (*model.PublicRef, error) {
 	var r model.PublicRef
-	err := q.db.QueryRowContext(ctx, `SELECT id, username, name, COALESCE(telegram, '') FROM users WHERE id = $1`, id).
-		Scan(&r.ID, &r.Username, &r.Name, &r.Telegram)
+	err := q.db.QueryRowContext(ctx, `SELECT id, username, name FROM users WHERE id = $1`, id).
+		Scan(&r.ID, &r.Username, &r.Name)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}

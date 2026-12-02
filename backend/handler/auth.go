@@ -14,10 +14,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-var (
-	usernameRe = regexp.MustCompile(`^[\p{L}\p{N}_.-]{3,32}$`)
-	telegramRe = regexp.MustCompile(`^[A-Za-z0-9_]{5,32}$`)
-)
+var usernameRe = regexp.MustCompile(`^[\p{L}\p{N}_.-]{3,32}$`)
 
 func mustHash(p string) []byte {
 	b, err := bcrypt.GenerateFromPassword([]byte(p), bcrypt.DefaultCost)
@@ -27,20 +24,9 @@ func mustHash(p string) []byte {
 	return b
 }
 
-func normTelegram(s string) string {
-	return strings.TrimPrefix(strings.TrimSpace(s), "@")
-}
-
 func validUsername(s string) string {
 	if !usernameRe.MatchString(s) {
 		return "Никнейм: 3–32 символа, буквы, цифры, «_», «.» или «-»"
-	}
-	return ""
-}
-
-func validTelegram(s string) string {
-	if !telegramRe.MatchString(s) {
-		return "Telegram: 5–32 символа, латинские буквы, цифры и «_»"
 	}
 	return ""
 }
@@ -66,7 +52,6 @@ func validPassword(s string) string {
 type registerReq struct {
 	Name     string `json:"name"`
 	Username string `json:"username"`
-	Telegram string `json:"telegram"`
 	DormID   int16  `json:"dormId"`
 	Password string `json:"password"`
 	Confirm  string `json:"confirm"`
@@ -79,13 +64,12 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 	}
 	req.Name = strings.TrimSpace(req.Name)
 	req.Username = strings.TrimSpace(req.Username)
-	req.Telegram = normTelegram(req.Telegram)
 
-	if req.Name == "" || req.Username == "" || req.Telegram == "" || req.Password == "" || req.DormID == 0 {
+	if req.Name == "" || req.Username == "" || req.Password == "" || req.DormID == 0 {
 		writeError(w, http.StatusBadRequest, "validation", "Заполните все поля")
 		return
 	}
-	for _, msg := range []string{validName(req.Name), validUsername(req.Username), validTelegram(req.Telegram), validPassword(req.Password)} {
+	for _, msg := range []string{validName(req.Name), validUsername(req.Username), validPassword(req.Password)} {
 		if msg != "" {
 			writeError(w, http.StatusBadRequest, "validation", msg)
 			return
@@ -101,14 +85,10 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, err)
 		return
 	}
-	user, err := h.q.CreateUser(r.Context(), req.Username, string(hash), req.Name, req.Telegram, req.DormID)
+	user, err := h.q.CreateUser(r.Context(), req.Username, string(hash), req.Name, req.DormID)
 	switch {
 	case errors.Is(err, db.ErrConflict):
-		if _, e := h.q.GetUserByUsername(r.Context(), req.Username); e == nil {
-			writeError(w, http.StatusConflict, "username_taken", "Такой никнейм уже занят")
-		} else {
-			writeError(w, http.StatusConflict, "telegram_taken", "Этот Telegram уже используется")
-		}
+		writeError(w, http.StatusConflict, "username_taken", "Такой никнейм уже занят")
 		return
 	case errors.Is(err, db.ErrBadRef):
 		writeError(w, http.StatusBadRequest, "validation", "Выберите общежитие из списка")
@@ -191,9 +171,8 @@ func (h *Handler) Me(w http.ResponseWriter, r *http.Request, uid int64) {
 }
 
 type profileReq struct {
-	Name     string `json:"name"`
-	Telegram string `json:"telegram"`
-	DormID   int16  `json:"dormId"`
+	Name   string `json:"name"`
+	DormID int16  `json:"dormId"`
 }
 
 func (h *Handler) UpdateProfile(w http.ResponseWriter, r *http.Request, uid int64) {
@@ -202,21 +181,16 @@ func (h *Handler) UpdateProfile(w http.ResponseWriter, r *http.Request, uid int6
 		return
 	}
 	req.Name = strings.TrimSpace(req.Name)
-	req.Telegram = normTelegram(req.Telegram)
-	if req.Name == "" || req.Telegram == "" || req.DormID == 0 {
+	if req.Name == "" || req.DormID == 0 {
 		writeError(w, http.StatusBadRequest, "validation", "Заполните все поля")
 		return
 	}
-	for _, msg := range []string{validName(req.Name), validTelegram(req.Telegram)} {
-		if msg != "" {
-			writeError(w, http.StatusBadRequest, "validation", msg)
-			return
-		}
+	if msg := validName(req.Name); msg != "" {
+		writeError(w, http.StatusBadRequest, "validation", msg)
+		return
 	}
-	user, err := h.q.UpdateProfile(r.Context(), uid, req.Name, req.Telegram, req.DormID)
+	user, err := h.q.UpdateProfile(r.Context(), uid, req.Name, req.DormID)
 	switch {
-	case errors.Is(err, db.ErrConflict):
-		writeError(w, http.StatusConflict, "telegram_taken", "Этот Telegram уже используется")
 	case errors.Is(err, db.ErrBadRef):
 		writeError(w, http.StatusBadRequest, "validation", "Выберите общежитие из списка")
 	case err != nil:

@@ -26,8 +26,7 @@ type CLIResult struct {
 // CLIProfile — необязательные данные нового администратора. Пустые поля не сохраняются
 // (имя заменяется значением по умолчанию).
 type CLIProfile struct {
-	Name     string
-	Telegram string // без «@»
+	Name string
 }
 
 // CLIUserExists сообщает, есть ли пользователь с таким логином (без учёта регистра).
@@ -62,25 +61,15 @@ func (q *Queries) CLIGrantAdmin(ctx context.Context, username, passwordHash stri
 		if name == "" {
 			name = "Администратор"
 		}
-		var taken bool
-		if profile.Telegram != "" {
-			if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE lower(telegram) = lower($1))`,
-				profile.Telegram).Scan(&taken); err != nil {
-				return res, err
-			}
-			if taken {
-				return res, model.Errf(409, "conflict", "Этот Telegram уже занят другим пользователем")
-			}
-		}
 		if err := tx.QueryRowContext(ctx,
-			`INSERT INTO users (username, password, name, telegram, role) VALUES ($1, $2, $3, $4, 'admin') RETURNING id`,
-			username, passwordHash, name, nullString(profile.Telegram)).Scan(&id); err != nil {
+			`INSERT INTO users (username, password, name, role) VALUES ($1, $2, $3, 'admin') RETURNING id`,
+			username, passwordHash, name).Scan(&id); err != nil {
 			return res, mapErr(err)
 		}
 		res = CLIResult{Action: CLICreated, UserID: id, Username: username}
 		if err := insertEvent(ctx, tx, EventInput{
 			Type: model.EvAdminCLICreated, UserID: id, ByAdmin: true,
-			Details: map[string]any{"username": username, "name": name, "telegram": profile.Telegram},
+			Details: map[string]any{"username": username, "name": name},
 		}); err != nil {
 			return res, err
 		}
@@ -169,5 +158,3 @@ func (q *Queries) CLIRevokeAdmin(ctx context.Context, username string) (CLIResul
 	}
 	return res, tx.Commit()
 }
-
-func nullString(s string) sql.NullString { return sql.NullString{String: s, Valid: s != ""} }

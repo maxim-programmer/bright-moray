@@ -26,7 +26,7 @@
 ## Авторизация
 | Метод | Путь | Тело | Ответ |
 |---|---|---|---|
-| POST | `/auth/register` | `{ name, username, telegram, dormId, password, confirm }` | 201 `User` + cookie |
+| POST | `/auth/register` | `{ name, username, dormId, password, confirm }` | 201 `User` + cookie |
 | POST | `/auth/login` | `{ username, password }` | `User` + cookie (10 попыток / 5 мин с одного IP) |
 | POST | `/auth/refresh` | — (нужна cookie `refresh_token`) | `{ status, accessExpiresAt }` + новые cookie (ротация) |
 | POST | `/auth/logout` | — | `{ status }`; завершает текущую сессию, стирает cookie; идемпотентен |
@@ -38,12 +38,12 @@
 (другая вкладка только что обновила тот же токен; cookie не менялись — повторите исходный запрос, а при новом 401 —
 `/auth/refresh` ещё раз). При 401 cookie стираются. Другие запросы с чужого `Origin` → `403 bad_origin`.
 
-Правила: никнейм 3–32 (буквы/цифры/`_.-`, без учёта регистра уникален); Telegram 5–32 (`@` можно),
-уникален; пароль 6–72 байта; `dormId` — из `/dorms`.
+Правила: никнейм 3–32 (буквы/цифры/`_.-`, без учёта регистра уникален);
+пароль 6–72 байта; `dormId` — из `/dorms`. Telegram не запрашивается и не хранится.
 
-`User = { id, username, name, telegram, dormId, createdAt, role }` — отдаётся только владельцу.
+`User = { id, username, name, dormId, createdAt, role }` — отдаётся только владельцу.
 `role`: `user` или `admin` (администраторов назначает только команда `make admin-create`, см. «Админ-панель»).
-Администратор, созданный командой, может не иметь Telegram и общежития (`telegram: ""`, `dormId: 0`).
+Администратор, созданный командой, может не иметь общежития (`dormId: 0`).
 
 **Блокировка.** Заблокированный пользователь не может войти (`403 account_blocked`, пароль при этом проверяется
 первым — неверный пароль по-прежнему даёт 401), а уже выданные ему токены перестают работать сразу:
@@ -57,7 +57,7 @@
 ## Профиль (нужна сессия)
 | Метод | Путь | Тело / ответ |
 |---|---|---|
-| PUT | `/me/profile` | `{ name, telegram, dormId }` → `User` |
+| PUT | `/me/profile` | `{ name, dormId }` → `User` |
 | PUT | `/me/username` | `{ newUsername }` → `User` |
 | PUT | `/me/password` | `{ current, newPassword, confirm }` → `{ status }`; текущий пароль проверяется |
 | GET | `/me/stats` | `{ created, participated, won, sold, rating, complaints }` (`rating = won + sold`, жалоб пока нет → 0) |
@@ -88,7 +88,7 @@ durationSec, antiSnipeWindowSec, antiSnipeExtendSec, startsAt|null, hidden?, mod
 * `moderationReason` — причина отказа, снятия или отмены; видна автору лота (и администратору).
 * `currentPrice` — лидирующая ставка или `startPrice`; `minBid` — `startPrice`, пока ставок нет (первая ставка может равняться стартовой цене), далее `currentPrice + step`.
 * `dormId` — общежитие продавца. `myMaxBid` = 0 для анонима или если ставок нет.
-* `contact = { role, name, telegram }` — **только** продавцу и победителю завершённого лота со ставками
+* `contact = { role, name }` — **только** продавцу и победителю завершённого лота со ставками
   (`role`: «Победитель» / «Продавец»). Остальным поля нет.
 
 | Метод | Путь | Описание |
@@ -238,17 +238,17 @@ durationSec, antiSnipeWindowSec, antiSnipeExtendSec, startsAt|null, hidden?, mod
 
 | Команда | Что делает |
 |---|---|
-| `make admin-create` | Спрашивает `username` и пароль (повтор пароля — в интерактивном режиме). Нет такого пользователя — дополнительно спрашивает имя и Telegram (необязательно, Enter — пропустить) и создаёт пользователя с ролью `admin`; есть — меняет роль на `admin`, остальные данные не трогает. Хеш пароля (bcrypt) сохраняется в PostgreSQL в обоих случаях; у существующего пользователя сессии отзываются, блокировка снимается |
+| `make admin-create` | Спрашивает `username` и пароль (повтор пароля — в интерактивном режиме). Нет такого пользователя — дополнительно спрашивает имя (необязательно, Enter — пропустить) и создаёт пользователя с ролью `admin`; есть — меняет роль на `admin`, остальные данные не трогает. Хеш пароля (bcrypt) сохраняется в PostgreSQL в обоих случаях; у существующего пользователя сессии отзываются, блокировка снимается |
 | `make admin-delete` | Откат (спрашивает `username` и подтверждение). Аккаунт, который создала `admin-create` и у которого нет лотов и ставок, удаляется; иначе снимается только роль `admin` |
 
-Вход — на общей странице входа по `username`. Правила `username` и Telegram те же, что при регистрации.
+Вход — на общей странице входа по `username`. Правила `username` те же, что при регистрации.
 Для запуска без Docker:
 `make admin-create-local`.
 
 ### Пользователи
 | Метод | Путь | Описание |
 |---|---|---|
-| GET | `/admin/users` | Список и поиск. Query: `q` (ID, имя, username или Telegram), `role`, `blocked` (`true`/`false`) → `{ users: [AdminUser], … }` |
+| GET | `/admin/users` | Список и поиск. Query: `q` (ID, имя или username), `role`, `blocked` (`true`/`false`) → `{ users: [AdminUser], … }` |
 | GET | `/admin/users/{id}` | `{ user: AdminUser, stats: UserStats }` — подробная информация |
 | GET | `/admin/users/{id}/activity` | История активности (события, где пользователь — субъект или исполнитель). Query: `type`, `from`, `to` → `{ events, … }` |
 | GET | `/admin/users/{id}/lots` | Все лоты пользователя любых статусов (`status` — фильтр) → `{ lots, … }` |
@@ -256,7 +256,7 @@ durationSec, antiSnipeWindowSec, antiSnipeExtendSec, startsAt|null, hidden?, mod
 | POST | `/admin/users/{id}/block` | `{ reason? }` → `AdminUser`; отзывает все сессии. Администратора и себя заблокировать нельзя (409) |
 | POST | `/admin/users/{id}/unblock` | → `AdminUser` |
 
-`AdminUser = { id, username, name, telegram, dormId, createdAt, role, blocked, blockedAt, blockedReason?, blockedBy?,
+`AdminUser = { id, username, name, dormId, createdAt, role, blocked, blockedAt, blockedReason?, blockedBy?,
 lotsCount, bidsCount, lastActivity }`.
 
 ### Модерация лотов
@@ -275,7 +275,7 @@ lotsCount, bidsCount, lastActivity }`.
 | Метод | Путь | Описание |
 |---|---|---|
 | GET | `/admin/auctions` | `status`: `active` (по умолчанию), `finished`, `cancelled`, `all`; `q`, `category`, `sub`, `sort` → `{ auctions: [Lot], … }`. Лоты на модерации сюда не входят |
-| GET | `/admin/auctions/{id}` | `AuctionDetail = { lot, bids, author, winner, finalPrice, closed }`; `author` и `winner` — `{ id, username, name, telegram }`; `winner`/`finalPrice` = `null`, пока ставок нет |
+| GET | `/admin/auctions/{id}` | `AuctionDetail = { lot, bids, author, winner, finalPrice, closed }`; `author` и `winner` — `{ id, username, name }`; `winner`/`finalPrice` = `null`, пока ставок нет |
 | GET | `/admin/auctions/{id}/bids` | История ставок → `{ bids, total }` |
 | POST | `/admin/auctions/{id}/finish` | `{ reason? }` — принудительное завершение идущего аукциона; победитель — текущий лидер → `AuctionDetail` |
 | POST | `/admin/auctions/{id}/cancel` | `{ reason }` — отмена идущего аукциона; ставки остаются в истории → `AuctionDetail` |

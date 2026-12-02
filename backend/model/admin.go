@@ -16,7 +16,7 @@ type AdminUser struct {
 
 // UserFilter — фильтр списка пользователей в админ-панели.
 type UserFilter struct {
-	Q       string // ID, имя, никнейм или Telegram
+	Q       string // ID, имя или никнейм
 	Role    string // user | admin | ""
 	Blocked string // "true" | "false" | ""
 }
@@ -160,10 +160,9 @@ type AuctionDetail struct {
 	Closed     bool       `json:"closed"`     // торги завершены или отменены
 }
 
-// PublicRef — краткие сведения о пользователе (с контактами: администратору нужны для споров).
+// PublicRef — краткие сведения о пользователе (администратору нужны для споров).
 type PublicRef struct {
 	ID       int64  `json:"id"`
 	Username string `json:"username"`
 	Name     string `json:"name"`
-	Telegram string `json:"telegram"`
 }

@@ -271,8 +271,7 @@ func (q *Queries) getLotRaw(ctx context.Context, viewer, id int64) (model.Lot, e
 		}
 		if otherID > 0 {
 			c := model.Contact{Role: role}
-			err := q.db.QueryRowContext(ctx, `SELECT name, COALESCE(telegram, '') FROM users WHERE id = $1`, otherID).
-				Scan(&c.Name, &c.Telegram)
+			err := q.db.QueryRowContext(ctx, `SELECT name FROM users WHERE id = $1`, otherID).Scan(&c.Name)
 			if err == nil {
 				l.Contact = &c
 			}

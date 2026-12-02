@@ -22,10 +22,7 @@ import (
 
 // Правила совпадают с регистрацией на сайте (handler/auth.go), чтобы администратор мог войти
 // на общей странице входа и затем изменять профиль как обычный пользователь.
-var (
-	usernameRe = regexp.MustCompile(`^[\p{L}\p{N}_.-]{3,32}$`)
-	telegramRe = regexp.MustCompile(`^[A-Za-z0-9_]{5,32}$`)
-)
+var usernameRe = regexp.MustCompile(`^[\p{L}\p{N}_.-]{3,32}$`)
 
 const (
 	defaultName  = "Администратор"
@@ -97,22 +94,6 @@ func ValidateUsername(s string) string {
 	return ""
 }
 
-// NormalizeTelegram убирает «@» и ссылку t.me/ и проверяет необязательный Telegram
-// (пустой допустим). Возвращает значение для сохранения и текст ошибки.
-func NormalizeTelegram(s string) (string, string) {
-	s = strings.TrimSpace(s)
-	for _, prefix := range []string{"https://t.me/", "http://t.me/", "t.me/", "@"} {
-		s = strings.TrimPrefix(s, prefix)
-	}
-	if s == "" {
-		return "", ""
-	}
-	if !telegramRe.MatchString(s) {
-		return "", "Telegram: 5–32 символа — латинские буквы, цифры и «_»"
-	}
-	return s, ""
-}
-
 func validateName(s string) string {
 	if utf8.RuneCountInString(s) > maxNameLen {
 		return "Имя не длиннее 200 символов"
@@ -147,7 +128,7 @@ func (c *Console) askUsername() (string, error) {
 //  1. запрашивает username;
 //  2. запрашивает пароль;
 //  3. проверяет, существует ли пользователь с таким username;
-//  4. нет — запрашивает имя и Telegram (необязательно) и создаёт пользователя с ролью admin;
+//  4. нет — запрашивает имя (необязательно) и создаёт пользователя с ролью admin;
 //  5. есть — меняет его роль на admin (остальные данные не трогает);
 //  6. сохраняет хеш пароля в PostgreSQL.
 func Create(ctx context.Context, q *db.Queries, c *Console) error {
@@ -179,13 +160,9 @@ func Create(ctx context.Context, q *db.Queries, c *Console) error {
 	var profile db.CLIProfile
 	if !exists {
 		fmt.Fprintln(c.Out, "Пользователя с таким username нет — будет создан новый администратор.")
-		fmt.Fprintln(c.Out, "Остальные поля необязательны: Enter — пропустить.")
+		fmt.Fprintln(c.Out, "Имя необязательно: Enter — пропустить.")
 		profile.Name = c.readOptional("Имя [" + defaultName + "]: ")
 		if msg := validateName(profile.Name); msg != "" {
-			return errors.New(msg)
-		}
-		var msg string
-		if profile.Telegram, msg = NormalizeTelegram(c.readOptional("Telegram (username): ")); msg != "" {
 			return errors.New(msg)
 		}
 	}

@@ -21,8 +21,7 @@ type User struct {
 	Username  string `json:"username"`
 	Password  string `json:"-"`
 	Name      string `json:"name"`
-	Telegram  string `json:"telegram"` // у администратора, созданного через терминал, может быть пустым
-	DormID    int16  `json:"dormId"`   // 0 — общежитие не выбрано
+	DormID    int16  `json:"dormId"` // 0 — общежитие не выбрано (у администратора, созданного через терминал)
 	CreatedAt int64  `json:"createdAt"`
 	Role      string `json:"role"` // user | admin
 	Blocked   bool   `json:"-"`    // заблокированный пользователь не может войти и пользоваться сервисом
@@ -54,9 +53,8 @@ type Subcategory struct {
 }
 
 type Contact struct {
-	Role     string `json:"role"` // «Победитель» или «Продавец»
-	Name     string `json:"name"`
-	Telegram string `json:"telegram"`
+	Role string `json:"role"` // «Победитель» или «Продавец»
+	Name string `json:"name"`
 }
 
 // MaxLotImages — сколько фото можно прикрепить к одному лоту.
