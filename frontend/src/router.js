@@ -34,6 +34,8 @@ const router = createRouter({
         { path: 'lots/:id', component: () => import('./views/admin/AdminLotView.vue') },
         { path: 'auctions', component: () => import('./views/admin/AdminAuctions.vue') },
         { path: 'auctions/:id', component: () => import('./views/admin/AdminAuctionView.vue') },
+        { path: 'reports', component: () => import('./views/admin/AdminReports.vue') },
+        { path: 'reports/:id', component: () => import('./views/admin/AdminReportView.vue') },
         { path: 'events', component: () => import('./views/admin/AdminEvents.vue') },
         { path: 'settings', component: () => import('./views/admin/AdminSettings.vue') }
       ]

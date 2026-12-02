@@ -106,7 +106,7 @@ function applyPeriod() {
 
 /* --- блокировка --- */
 
-const dialog = ref('') // '' | 'block' | 'unblock'
+const dialog = ref('') // '' | 'block' | 'unblock' | 'freeze' | 'unfreeze'
 const action = useAction()
 
 function open(kind) {
@@ -125,6 +125,26 @@ async function block(reason) {
 
 async function unblock() {
   const updated = await action.exec(() => adminApi.unblockUser(id.value))
+  if (updated) {
+    dialog.value = ''
+    await refreshUser()
+    if (tab.value === 'activity') refreshTab()
+  }
+}
+
+/* --- заморозка: вход и ставки работают, писать в чат и начинать диалоги нельзя --- */
+
+async function freeze(reason) {
+  const updated = await action.exec(() => adminApi.freezeUser(id.value, reason))
+  if (updated) {
+    dialog.value = ''
+    await refreshUser()
+    if (tab.value === 'activity') refreshTab()
+  }
+}
+
+async function unfreeze() {
+  const updated = await action.exec(() => adminApi.unfreezeUser(id.value))
   if (updated) {
     dialog.value = ''
     await refreshUser()
@@ -158,6 +178,7 @@ watch(eventType, () => {
         {{ user.username }}
         <span class="pill" :class="user.role === 'admin' ? 'good' : 'neutral'">{{ user.role === 'admin' ? 'Администратор' : 'Пользователь' }}</span>
         <span v-if="user.blocked" class="pill cancelled">Заблокирован</span>
+        <span v-if="user.frozen" class="pill bad">Чат заморожен</span>
       </h2>
       <dl class="kv">
         <dt>ID</dt><dd>{{ user.id }}</dd>
@@ -169,14 +190,22 @@ watch(eventType, () => {
           <dt>Заблокирован</dt><dd>{{ formatDate(user.blockedAt) }}<template v-if="user.blockedBy"> · администратор №{{ user.blockedBy }}</template></dd>
           <dt>Причина блокировки</dt><dd>{{ user.blockedReason || 'не указана' }}</dd>
         </template>
+        <template v-if="user.frozen">
+          <dt>Чат заморожен</dt><dd>{{ user.frozenAt ? formatDate(user.frozenAt) : '—' }}<template v-if="user.frozenBy"> · администратор №{{ user.frozenBy }}</template></dd>
+          <dt>Причина заморозки</dt><dd>{{ user.frozenReason || 'не указана' }}</dd>
+        </template>
+        <dt>Жалобы на чат</dt>
+        <dd><router-link :to="{ path: '/admin/reports', query: { userId: user.id, status: '' } }" class="admin-link">жалобы на пользователя</router-link></dd>
       </dl>
       <div v-if="action.error.value && !dialog" class="error">{{ action.error.value }}</div>
       <div class="admin-actions">
         <template v-if="user.role !== 'admin' && !isSelf">
           <button v-if="!user.blocked" class="button danger" type="button" @click="open('block')">Заблокировать</button>
           <button v-else class="button" type="button" @click="open('unblock')">Разблокировать</button>
+          <button v-if="!user.frozen" class="button danger" type="button" @click="open('freeze')">Заморозить чат</button>
+          <button v-else class="button light" type="button" @click="open('unfreeze')">Разморозить чат</button>
         </template>
-        <span v-else class="muted small">Администратора заблокировать нельзя.</span>
+        <span v-else class="muted small">Администратора заблокировать или заморозить нельзя.</span>
       </div>
     </div>
 
@@ -298,6 +327,28 @@ watch(eventType, () => {
     :busy="action.busy.value"
     :error="action.error.value"
     @confirm="block"
+    @cancel="dialog = ''"
+  />
+  <ReasonDialog
+    v-if="dialog === 'freeze'"
+    title="Заморозить чат пользователя"
+    hint="Пользователь сможет входить, делать ставки и читать переписку, но не сможет писать сообщения и начинать диалоги, пока вы его не разморозите."
+    confirm-text="Заморозить"
+    :required="false"
+    danger
+    :busy="action.busy.value"
+    :error="action.error.value"
+    @confirm="freeze"
+    @cancel="dialog = ''"
+  />
+  <ConfirmDialog
+    v-if="dialog === 'unfreeze'"
+    title="Разморозить чат пользователя?"
+    hint="Пользователь снова сможет писать сообщения и начинать диалоги."
+    confirm-text="Разморозить"
+    :busy="action.busy.value"
+    :error="action.error.value"
+    @confirm="unfreeze"
     @cancel="dialog = ''"
   />
   <ConfirmDialog

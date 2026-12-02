@@ -9,6 +9,7 @@ const tabs = [
   { to: '/admin/users', name: 'Пользователи' },
   { to: '/admin/lots', name: 'Модерация лотов' },
   { to: '/admin/auctions', name: 'Аукционы' },
+  { to: '/admin/reports', name: 'Жалобы' },
   { to: '/admin/events', name: 'Журнал событий' },
   { to: '/admin/settings', name: 'Настройки' }
 ]

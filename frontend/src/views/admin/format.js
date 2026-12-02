@@ -27,6 +27,16 @@ const MODERATION_LABELS = {
   trusted: 'без модерации: проверка пройдена'
 }
 
+// Решение по жалобе на чат и что именно прочитал администратор
+const REPORT_DECISIONS = {
+  resolved: 'нарушение подтверждено',
+  dismissed: 'жалоба отклонена'
+}
+const CHAT_READ_SCOPES = {
+  evidence: 'прикреплённые сообщения',
+  dialog: 'переписка до жалобы'
+}
+
 const money = (n) => Number(n).toLocaleString('ru-RU') + ' ₽'
 const when = (ms) => new Date(ms).toLocaleString('ru-RU')
 
@@ -55,6 +65,7 @@ export function describeEvent(e) {
       if (d.ip) parts.push(`IP ${d.ip}`)
       break
     case 'user.blocked':
+    case 'user.frozen':
     case 'lot.rejected':
     case 'lot.unpublished':
     case 'lot.deleted':
@@ -93,6 +104,20 @@ export function describeEvent(e) {
       break
     case 'settings.updated':
       parts.push(changesText(d.changes))
+      break
+    case 'chat.report_created':
+      parts.push(`жалоба №${d.reportId}`, d.dialogId ? `диалог №${d.dialogId}` : '', `прикреплено сообщений: ${d.attached ?? 0}`)
+      break
+    case 'chat.report_resolved':
+      parts.push(`жалоба №${d.reportId}`, REPORT_DECISIONS[d.status] || d.status || '', d.resolution ? `Решение: ${d.resolution}` : '')
+      break
+    case 'chat.admin_read':
+      parts.push(
+        `жалоба №${d.reportId}`,
+        CHAT_READ_SCOPES[d.scope] || d.scope || '',
+        `прочитано сообщений: ${d.messages ?? 0}`,
+        d.before ? `раньше сообщения №${d.before}` : ''
+      )
       break
     case 'category.created':
     case 'category.updated':

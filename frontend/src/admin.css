@@ -671,3 +671,50 @@
     overflow-x: auto;
   }
 }
+
+/* ================= Жалобы на чат ================= */
+
+.report-reason {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.report-messages {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.report-messages li {
+  padding: 10px 14px;
+  border-radius: 10px;
+  border-left: 4px solid var(--soft);
+  background: var(--page);
+}
+
+/* сообщения того, на кого пожаловались, выделены */
+.report-messages li.reported {
+  border-left-color: var(--danger);
+  background: #fdf0f4;
+}
+
+.report-messages li.system {
+  border-left-color: var(--good);
+  background: var(--good-bg);
+}
+
+.report-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+
+.report-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

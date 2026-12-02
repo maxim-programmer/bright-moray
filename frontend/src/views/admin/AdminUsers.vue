@@ -114,7 +114,10 @@ onMounted(load)
           <td><router-link :to="'/admin/users/' + u.id" class="admin-link">{{ u.username }}</router-link></td>
           <td>{{ u.name }}</td>
           <td><span class="pill" :class="u.role === 'admin' ? 'good' : 'neutral'">{{ u.role === 'admin' ? 'Админ' : 'Пользователь' }}</span></td>
-          <td><span class="pill" :class="u.blocked ? 'cancelled' : 'good'">{{ u.blocked ? 'Заблокирован' : 'Активен' }}</span></td>
+          <td>
+            <span class="pill" :class="u.blocked ? 'cancelled' : 'good'">{{ u.blocked ? 'Заблокирован' : 'Активен' }}</span>
+            <span v-if="u.frozen" class="pill bad">Чат заморожен</span>
+          </td>
           <td class="num">{{ u.lotsCount }}</td>
           <td class="num">{{ u.bidsCount }}</td>
           <td class="nowrap">{{ formatDate(u.createdAt) }}</td>
