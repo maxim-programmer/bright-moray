@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -320,5 +321,178 @@ func TestChatDialogsAndSearchAreDormScoped(t *testing.T) {
 	}
 	if found, _ = q.SearchChatUsers(ctx, a.ID, ""); len(found) != 0 {
 		t.Errorf("без общежития поиск пуст, got %d", len(found))
+	}
+}
+
+/* ---------- диалог по итогам аукциона ---------- */
+
+func newFinishedLot(t *testing.T, q *Queries, author int64, ends string, bids map[int64]int) int64 {
+	t.Helper()
+	ctx := context.Background()
+	if _, err := q.db.ExecContext(ctx, `INSERT INTO categories (id, name, description) VALUES ('t-cat', 'Тест', '') ON CONFLICT DO NOTHING`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.db.ExecContext(ctx, `INSERT INTO subcategories (id, category_id, name) VALUES ('t-sub', 't-cat', 'Тест') ON CONFLICT DO NOTHING`); err != nil {
+		t.Fatal(err)
+	}
+	var id int64
+	err := q.db.QueryRowContext(ctx, `
+		INSERT INTO lots (title, description, image, category_id, subcategory_id, author_id, start_price, step,
+		                  created_at, ends_at, anti_snipe_window_sec, anti_snipe_extend_sec)
+		VALUES ('Велосипед', 'описание', '/x.jpg', 't-cat', 't-sub', $1, 100, 10,
+		        now() - interval '2 days', now() + $2::interval, 0, 0) RETURNING id`,
+		author, ends).Scan(&id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for uid, amount := range bids {
+		if _, err := q.db.ExecContext(ctx, `INSERT INTO bids (lot_id, user_id, amount) VALUES ($1, $2, $3)`, id, uid, amount); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return id
+}
+
+func TestAuctionFinishCreatesDialog(t *testing.T) {
+	q, ctx := testQueries(t), context.Background()
+	seller, winner, loser := newUser(t, q, 9001), newUser(t, q, 9002), newUser(t, q, 9002)
+
+	// до аукциона из разных общежитий написать друг другу нельзя
+	if _, err := q.OpenChatDialog(ctx, seller.ID, winner.ID); apiCode(err) != "other_dorm" {
+		t.Fatalf("до аукциона: %v", err)
+	}
+
+	lot := newFinishedLot(t, q, seller.ID, "-1 second", map[int64]int{winner.ID: 1500, loser.ID: 1200})
+	chat, err := q.MarkFinished(ctx, lot)
+	if err != nil || chat == nil {
+		t.Fatalf("MarkFinished: %v, %v", chat, err)
+	}
+	m := chat.Message
+	if m.Kind != model.ChatKindSystem || m.SenderID != nil || m.LotID == nil || *m.LotID != lot {
+		t.Errorf("системное сообщение: %+v", m)
+	}
+	for _, want := range []string{"Велосипед", winner.Name, "1\u00a0500\u00a0₽"} {
+		if !strings.Contains(m.Body, want) {
+			t.Errorf("в тексте %q нет %q", m.Body, want)
+		}
+	}
+	if chat.Users != [2]int64{min(seller.ID, winner.ID), max(seller.ID, winner.ID)} {
+		t.Errorf("участники: %v", chat.Users)
+	}
+
+	// диалог есть у обоих, сообщение непрочитано, проигравший ничего не получил
+	for _, u := range []model.User{seller, winner} {
+		list, err := q.ChatDialogs(ctx, u.ID)
+		if err != nil || len(list) != 1 || list[0].Unread != 1 || list[0].LastMessage == nil || list[0].LastMessage.ID != m.ID {
+			t.Fatalf("диалоги %d: %+v, %v", u.ID, list, err)
+		}
+	}
+	if list, _ := q.ChatDialogs(ctx, loser.ID); len(list) != 0 {
+		t.Errorf("у проигравшего диалогов быть не должно")
+	}
+
+	// повторное завершение ничего не дублирует
+	if again, err := q.MarkFinished(ctx, lot); err != nil || again != nil {
+		t.Fatalf("повторный MarkFinished: %v, %v", again, err)
+	}
+	if h, _ := q.ChatMessages(ctx, seller.ID, chat.Message.DialogID, 0, 0); len(h.Messages) != 1 {
+		t.Errorf("сообщений должно быть 1, got %d", len(h.Messages))
+	}
+
+	// теперь им можно писать друг другу, хоть общежития разные; контакт лота ведёт в диалог
+	if _, err := q.SendChatMessage(ctx, seller.ID, chat.Message.DialogID, "Когда заберёте?"); err != nil {
+		t.Fatalf("продавец пишет победителю: %v", err)
+	}
+	l, err := q.GetLot(ctx, seller.ID, lot)
+	if err != nil || l.Contact == nil || l.Contact.UserID != winner.ID || l.Contact.DialogID == nil || *l.Contact.DialogID != chat.Message.DialogID {
+		t.Fatalf("contact продавца: %+v, %v", l.Contact, err)
+	}
+	if l, err = q.GetLot(ctx, winner.ID, lot); err != nil || l.Contact == nil || l.Contact.UserID != seller.ID || l.Contact.Role != "Продавец" {
+		t.Fatalf("contact победителя: %+v, %v", l.Contact, err)
+	}
+
+	// второй аукцион той же пары: тот же диалог, второе системное сообщение
+	lot2 := newFinishedLot(t, q, seller.ID, "-1 second", map[int64]int{winner.ID: 700})
+	chat2, err := q.MarkFinished(ctx, lot2)
+	if err != nil || chat2 == nil || chat2.Message.DialogID != chat.Message.DialogID {
+		t.Fatalf("второй аукцион: %+v, %v", chat2, err)
+	}
+}
+
+func TestAuctionWithoutBidsCreatesNoDialog(t *testing.T) {
+	q, ctx := testQueries(t), context.Background()
+	seller := newUser(t, q, 9001)
+	lot := newFinishedLot(t, q, seller.ID, "-1 second", nil)
+	chat, err := q.MarkFinished(ctx, lot)
+	if err != nil || chat != nil {
+		t.Fatalf("без ставок диалога быть не должно: %+v, %v", chat, err)
+	}
+	if list, _ := q.ChatDialogs(ctx, seller.ID); len(list) != 0 {
+		t.Errorf("диалогов быть не должно")
+	}
+}
+
+func TestAuctionChatIgnoresBlocks(t *testing.T) {
+	q, ctx := testQueries(t), context.Background()
+	seller, winner := newUser(t, q, 9001), newUser(t, q, 9001)
+	d, err := q.OpenChatDialog(ctx, seller.ID, winner.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.SetChatBlocked(ctx, winner.ID, d.ID, true); err != nil { // победитель заблокировал продавца
+		t.Fatal(err)
+	}
+	lot := newFinishedLot(t, q, seller.ID, "-1 second", map[int64]int{winner.ID: 500})
+	chat, err := q.MarkFinished(ctx, lot)
+	if err != nil || chat == nil || chat.Message.DialogID != d.ID {
+		t.Fatalf("системное сообщение должно дойти и при блокировке: %+v, %v", chat, err)
+	}
+}
+
+func TestFinalizeExpiredReturnsChats(t *testing.T) {
+	q, ctx := testQueries(t), context.Background()
+	seller, winner := newUser(t, q, 9001), newUser(t, q, 9001)
+	lot := newFinishedLot(t, q, seller.ID, "-1 second", map[int64]int{winner.ID: 500})
+	ids, chats, err := q.FinalizeExpired(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, id := range ids {
+		found = found || id == lot
+	}
+	var mine *ChatSent
+	for i := range chats {
+		if chats[i].Message.LotID != nil && *chats[i].Message.LotID == lot {
+			mine = &chats[i]
+		}
+	}
+	if !found || mine == nil {
+		t.Fatalf("FinalizeExpired не вернул лот %d / его сообщение: ids=%v", lot, ids)
+	}
+}
+
+func TestForceFinishCreatesDialog(t *testing.T) {
+	q, ctx := testQueries(t), context.Background()
+	admin, seller, winner := newUser(t, q, 9001), newUser(t, q, 9001), newUser(t, q, 9001)
+	if _, err := q.db.ExecContext(ctx, `UPDATE users SET role = 'admin' WHERE id = $1`, admin.ID); err != nil {
+		t.Fatal(err)
+	}
+	lot := newFinishedLot(t, q, seller.ID, "1 hour", map[int64]int{winner.ID: 900})
+	res, err := q.ForceFinish(ctx, admin.ID, lot, "досрочно")
+	if err != nil || res.WinnerID != winner.ID || res.Chat == nil {
+		t.Fatalf("ForceFinish: %+v, %v", res, err)
+	}
+	if res.Chat.Message.LotID == nil || *res.Chat.Message.LotID != lot || res.Chat.Message.Kind != model.ChatKindSystem {
+		t.Errorf("сообщение: %+v", res.Chat.Message)
+	}
+	if n, _ := q.ChatUnread(ctx, winner.ID); n != 1 {
+		t.Errorf("у победителя 1 непрочитанное, got %d", n)
+	}
+
+	// аукцион без ставок: диалога нет
+	empty := newFinishedLot(t, q, seller.ID, "1 hour", nil)
+	if res, err = q.ForceFinish(ctx, admin.ID, empty, ""); err != nil || res.Chat != nil || res.WinnerID != 0 {
+		t.Fatalf("ForceFinish без ставок: %+v, %v", res, err)
 	}
 }

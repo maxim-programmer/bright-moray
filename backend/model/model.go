@@ -54,8 +54,10 @@ type Subcategory struct {
 }
 
 type Contact struct {
-	Role string `json:"role"` // «Победитель» или «Продавец»
-	Name string `json:"name"`
+	Role     string `json:"role"` // «Победитель» или «Продавец»
+	Name     string `json:"name"`
+	UserID   int64  `json:"userId"`             // с ним можно открыть диалог: POST /api/chat/dialogs { userId }
+	DialogID *int64 `json:"dialogId,omitempty"` // диалог уже есть (создаётся автоматически после аукциона)
 }
 
 // MaxLotImages — сколько фото можно прикрепить к одному лоту.

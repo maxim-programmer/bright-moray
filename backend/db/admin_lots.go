@@ -410,6 +410,7 @@ func (q *Queries) EditLot(ctx context.Context, adminID, lotID int64, e LotEdit) 
 type FinishResult struct {
 	WinnerID   int64 // 0 — ставок не было
 	FinalPrice int
+	Chat       *ChatSent // системное сообщение в диалоге продавца с победителем (nil — победителя нет)
 }
 
 // ForceFinish досрочно завершает идущий аукцион: победителем становится текущий лидер.
@@ -442,13 +443,19 @@ func (q *Queries) ForceFinish(ctx context.Context, adminID, lotID int64, reason 
 	if ok {
 		res.WinnerID, res.FinalPrice = winner, price
 		d["winnerId"], d["finalPrice"] = winner, price
+		if res.Chat, err = createAuctionChat(ctx, tx, lotID, l.Author, winner, l.Title, price); err != nil {
+			return res, err
+		}
 	}
 	if err := insertEvent(ctx, tx, EventInput{
 		Type: model.EvAuctionForced, UserID: l.Author, ActorID: adminID, LotID: lotID, ByAdmin: true, Details: d,
 	}); err != nil {
 		return res, err
 	}
-	return res, tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return res, err
+	}
+	return res, nil
 }
 
 // CancelAuction отменяет идущий аукцион с указанием причины; ставки сохраняются в истории.
@@ -664,11 +671,14 @@ func (q *Queries) ActivateDueLots(ctx context.Context) ([]Activated, error) {
 }
 
 // MarkFinished фиксирует завершение аукциона, у которого вышел срок: статус становится
-// finished, в журнал пишется победитель и итоговая цена. Повторный вызов ничего не меняет.
-func (q *Queries) MarkFinished(ctx context.Context, lotID int64) error {
+// finished, в журнал пишется победитель и итоговая цена, а если победитель есть — в той же
+// транзакции создаётся диалог продавца с победителем и системное сообщение об итогах.
+// Это сообщение возвращается, чтобы его разослали по WebSocket (nil — рассылать нечего).
+// Повторный вызов ничего не меняет.
+func (q *Queries) MarkFinished(ctx context.Context, lotID int64) (*ChatSent, error) {
 	tx, err := q.db.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer tx.Rollback()
 
@@ -679,57 +689,71 @@ func (q *Queries) MarkFinished(ctx context.Context, lotID int64) error {
 		WHERE id = $1 AND status = 'active' AND ends_at <= clock_timestamp()
 		RETURNING author_id, title`, lotID).Scan(&author, &title)
 	if err == sql.ErrNoRows {
-		return nil
+		return nil, nil
 	}
 	if err != nil {
-		return mapErr(err)
+		return nil, mapErr(err)
 	}
 	d := map[string]any{"title": title}
+	var chat *ChatSent
 	if w, p, ok, err := leaderOf(ctx, tx, lotID); err != nil {
-		return err
+		return nil, err
 	} else if ok {
 		d["winnerId"], d["finalPrice"] = w, p
+		if chat, err = createAuctionChat(ctx, tx, lotID, author, w, title, p); err != nil {
+			return nil, err
+		}
 	}
 	var bids int
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM bids WHERE lot_id = $1`, lotID).Scan(&bids); err != nil {
-		return err
+		return nil, err
 	}
 	d["bids"] = bids
 	if err := insertEvent(ctx, tx, EventInput{
 		Type: model.EvAuctionFinished, UserID: author, LotID: lotID, Details: d,
 	}); err != nil {
-		return err
+		return nil, err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return chat, nil
 }
 
 // FinalizeExpired доводит до статуса finished все аукционы с вышедшим сроком (например,
-// закончившиеся, пока сервер был остановлен) и возвращает их id.
-func (q *Queries) FinalizeExpired(ctx context.Context) ([]int64, error) {
+// закончившиеся, пока сервер был остановлен) и возвращает их id и системные сообщения чата,
+// созданные при завершении (их нужно разослать по WebSocket). При ошибке возвращается то,
+// что успело завершиться до неё.
+func (q *Queries) FinalizeExpired(ctx context.Context) ([]int64, []ChatSent, error) {
 	rows, err := q.db.QueryContext(ctx,
 		`SELECT id FROM lots WHERE status = 'active' AND ends_at <= clock_timestamp() ORDER BY id`)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var ids []int64
 	for rows.Next() {
 		var id int64
 		if err := rows.Scan(&id); err != nil {
 			rows.Close()
-			return nil, err
+			return nil, nil, err
 		}
 		ids = append(ids, id)
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var done []int64
+	var chats []ChatSent
 	for _, id := range ids {
-		if err := q.MarkFinished(ctx, id); err != nil {
-			return done, err
+		chat, err := q.MarkFinished(ctx, id)
+		if err != nil {
+			return done, chats, err
 		}
 		done = append(done, id)
+		if chat != nil {
+			chats = append(chats, *chat)
+		}
 	}
-	return done, nil
+	return done, chats, nil
 }

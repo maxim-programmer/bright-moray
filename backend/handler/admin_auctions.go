@@ -87,11 +87,15 @@ func (h *Handler) AdminFinishAuction(w http.ResponseWriter, r *http.Request, adm
 	if !ok {
 		return
 	}
-	if _, err := h.q.ForceFinish(r.Context(), adminID, id, reason); err != nil {
+	res, err := h.q.ForceFinish(r.Context(), adminID, id, reason)
+	if err != nil {
 		fail(w, r, err)
 		return
 	}
 	h.hub.LotClosed(r.Context(), id, true)
+	if res.Chat != nil {
+		h.hub.ChatNotify(r.Context(), *res.Chat)
+	}
 	h.respondAuction(w, r, id)
 }
 
