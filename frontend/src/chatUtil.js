@@ -87,8 +87,7 @@ export function composeBlockReason(dialog, user) {
 const ERROR_TEXTS = {
   network: 'Нет связи с сервером. Сообщение не отправлено.',
   timeout: 'Сервер не ответил. Возможно, сообщение не дошло — проверьте переписку.',
-  not_found: 'Диалог не найден.',
-  other_dorm: 'Написать можно только жильцу своего общежития.'
+  not_found: 'Диалог не найден.'
 }
 
 export function chatErrorText(code, serverMessage) {

@@ -6,7 +6,7 @@ import { chat, toggleChat, closeChat, openDialog, loadDialogs, chatError } from 
 import { badgeText, previewText, formatChatTime } from '../../chatUtil'
 import ChatConversation from './ChatConversation.vue'
 
-// Плавающая кнопка чата справа снизу и окно: диалоги, поиск людей своего общежития, переписка.
+// Плавающая кнопка чата справа снизу и окно: диалоги, поиск пользователей, переписка.
 
 const tab = ref('dialogs') // 'dialogs' | 'people'
 const query = ref('')
@@ -104,7 +104,7 @@ onUnmounted(() => clearTimeout(searchTimer))
             Диалоги
           </button>
           <button type="button" role="tab" :aria-selected="tab === 'people'" :class="{ active: tab === 'people' }" @click="setTab('people')">
-            Найти соседа
+            Найти пользователя
           </button>
         </div>
 
@@ -115,7 +115,7 @@ onUnmounted(() => clearTimeout(searchTimer))
           </div>
           <div v-if="!chat.dialogsLoaded && chat.dialogsLoading" class="chat-empty muted">Загрузка…</div>
           <div v-else-if="chat.dialogsLoaded && !chat.dialogs.length" class="chat-empty muted">
-            Диалогов пока нет. Найдите соседа по общежитию во вкладке «Найти соседа» — или дождитесь итогов аукциона:
+            Диалогов пока нет. Найдите пользователя во вкладке «Найти пользователя» — или дождитесь итогов аукциона:
             диалог с продавцом или победителем появится здесь сам.
           </div>
           <button
@@ -143,9 +143,8 @@ onUnmounted(() => clearTimeout(searchTimer))
 
         <div v-else class="chat-list">
           <div class="chat-search">
-            <input v-model="query" type="search" maxlength="100" placeholder="Имя или никнейм" aria-label="Поиск соседей по имени или никнейму" />
+            <input v-model="query" type="search" maxlength="100" placeholder="Имя или никнейм" aria-label="Поиск пользователей по имени или никнейму" />
           </div>
-          <p class="chat-note muted small">Написать можно жильцам своего общежития.</p>
           <div v-if="peopleError" class="error chat-inline-error">{{ peopleError }}</div>
           <div v-if="peopleLoading && !people.length" class="chat-empty muted">Ищем…</div>
           <div v-else-if="peopleLoaded && !people.length && !peopleError" class="chat-empty muted">Никого не нашли.</div>

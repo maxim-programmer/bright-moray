@@ -252,7 +252,7 @@ Message = { id, dialogId, senderId|null, kind: "text"|"system", body, lotId?, cr
 |---|---|---|
 | GET | `/chat/dialogs` | `{ dialogs: [Dialog], unread }` — диалоги с сообщениями, свежие сверху (до 100); `unread` — всего непрочитанных |
 | GET | `/chat/unread` | `{ unread }` — для счётчика на плавающей кнопке |
-| GET | `/chat/users?q=` | `{ users: [{ id, username, name, dialogId? }] }` — поиск по имени и никнейму **среди жильцов своего общежития** (до 20; без себя и заблокированных; пустой `q` — первые по алфавиту; `dialogId` — диалог уже есть) |
+| GET | `/chat/users?q=` | `{ users: [{ id, username, name, dialogId? }] }` — поиск по имени и никнейму среди всех пользователей (до 20; без себя и заблокированных; пустой `q` — первые по алфавиту; `dialogId` — диалог уже есть) |
 | POST | `/chat/dialogs` | `{ userId }` → `Dialog` — открыть диалог (при необходимости создать пустой; в списке он появится после первого сообщения) |
 | GET | `/chat/dialogs/{id}` | `Dialog` |
 | GET | `/chat/dialogs/{id}/messages?before=&limit=` | `{ messages: [Message], hasMore, myReadId, peerReadId }` — от старых к новым; `before` — id сообщения, выше которого не брать (подгрузка вверх); `limit` по умолчанию 50, максимум 100 |
@@ -267,8 +267,8 @@ Message = { id, dialogId, senderId|null, kind: "text"|"system", body, lotId?, cr
 системное сообщение с названием лота, победителем и итоговой ценой (`kind: "system"`, `senderId: null`, `lotId`).
 Обоим участникам приходит `chat_message`; блокировки и заморозка на системное сообщение не влияют. Без ставок диалог не создаётся.
 
-Диалог можно начать с жильцом своего общежития (`403 other_dorm` — с чужим) или с тем, с кем был завершённый
-аукцион (продавец ↔ победитель). Чужой или несуществующий диалог — `404 not_found`.
+Диалог можно начать с любым незаблокированным пользователем независимо от общежития. Чужой или несуществующий
+диалог — `404 not_found`.
 
 **Лимиты и запреты** (проверяет сервер; коды одинаковы для REST и `error` в WebSocket):
 * текст сообщения 1–1000 символов, пробелы по краям и управляющие символы убираются (`400 validation`);
@@ -425,7 +425,7 @@ topUsers: [{ id, username, name, lots, bids, score }], activeWindowDefault, from
   запросах игнорируются). Блок контактов на странице лота: вместо `contact.telegram` показывать `contact.name` и кнопку «Написать»
   (`contact.dialogId` → открыть диалог; нет `dialogId` — `POST /chat/dialogs { userId: contact.userId }`).
 * Плавающая кнопка справа снизу: счётчик из `GET /chat/unread` при старте, дальше обновлять по событиям WebSocket
-  (`chat_message.unread`, `chat_read.unread`). Окно: список диалогов (`GET /chat/dialogs`), поиск людей своего общежития
+  (`chat_message.unread`, `chat_read.unread`). Окно: список диалогов (`GET /chat/dialogs`), поиск пользователей
   (`GET /chat/users?q=`), переписка (`GET /chat/dialogs/{id}/messages`, подгрузка вверх через `before`).
 * Один общий сокет `/api/ws` и для торгов, и для чата. Отправка — `chat_send` (ответ `chat_sent` с вашим `reqId`; событие
   `chat_message` отправителю не приходит, только его другим вкладкам). Открытый диалог — слать `chat_read` с `upTo` = id

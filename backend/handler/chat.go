@@ -53,7 +53,7 @@ func (h *Handler) ChatUnread(w http.ResponseWriter, r *http.Request, uid int64) 
 	writeJSON(w, http.StatusOK, map[string]int{"unread": unread})
 }
 
-// ChatSearchUsers — GET /api/chat/users?q=: поиск среди жильцов своего общежития.
+// ChatSearchUsers — GET /api/chat/users?q=: поиск пользователей для нового диалога.
 func (h *Handler) ChatSearchUsers(w http.ResponseWriter, r *http.Request, uid int64) {
 	if !h.chatSearchRate.allow(strconv.FormatInt(uid, 10)) {
 		writeError(w, http.StatusTooManyRequests, "rate_limited", "Слишком много запросов. Подождите немного")

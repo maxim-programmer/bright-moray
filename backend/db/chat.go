@@ -270,8 +270,8 @@ func (q *Queries) ChatMessages(ctx context.Context, uid, dialogID, before int64,
 	return h, nil
 }
 
-// SearchChatUsers ищет по имени и никнейму среди жильцов общежития пользователя (без него самого и заблокированных).
-// Пустой запрос — первые по алфавиту. Если общежитие у пользователя не выбрано, результат пуст.
+// SearchChatUsers ищет по имени и никнейму среди пользователей (без самого пользователя и заблокированных).
+// Пустой запрос — первые по алфавиту.
 func (q *Queries) SearchChatUsers(ctx context.Context, uid int64, query string) ([]model.ChatUser, error) {
 	query = strings.TrimSpace(query)
 	pat := "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(query) + "%"
@@ -279,8 +279,7 @@ func (q *Queries) SearchChatUsers(ctx context.Context, uid int64, query string) 
 		SELECT u.id, u.username, u.name,
 		       (SELECT d.id FROM chat_dialogs d WHERE d.user_lo = LEAST(u.id, $1::bigint) AND d.user_hi = GREATEST(u.id, $1::bigint))
 		FROM users u
-		WHERE u.dorm_id = (SELECT dorm_id FROM users WHERE id = $1::bigint)
-		  AND u.id <> $1::bigint AND u.blocked_at IS NULL
+		WHERE u.id <> $1::bigint AND u.blocked_at IS NULL
 		  AND ($2::text = '' OR u.username ILIKE $3 OR u.name ILIKE $3)
 		ORDER BY lower(u.name), u.id LIMIT $4`, uid, query, pat, model.ChatSearchLimit)
 	if err != nil {
@@ -303,32 +302,16 @@ func (q *Queries) SearchChatUsers(ctx context.Context, uid int64, query string) 
 	return out, rows.Err()
 }
 
-// hadAuctionTogether: у пары был завершённый аукцион, где один — продавец, другой — победитель.
-// Таким людям можно писать друг другу и из разных общежитий (диалог создаётся автоматически,
-// а для старых лотов — по кнопке «написать»).
-func hadAuctionTogether(ctx context.Context, ex chatDB, a, b int64) (bool, error) {
-	var ok bool
-	err := ex.QueryRowContext(ctx, `
-		SELECT EXISTS (
-			SELECT 1 FROM lots l
-			JOIN LATERAL (SELECT user_id FROM bids WHERE lot_id = l.id ORDER BY amount DESC, id ASC LIMIT 1) w ON true
-			WHERE (l.status = 'finished' OR (l.status = 'active' AND l.ends_at <= now()))
-			  AND ((l.author_id = $1 AND w.user_id = $2) OR (l.author_id = $2 AND w.user_id = $1)))`,
-		a, b).Scan(&ok)
-	return ok, err
-}
-
 // OpenChatDialog возвращает диалог с пользователем peerID, создавая пустой при необходимости.
-// Новый диалог можно начать с жильцом своего общежития или с тем, с кем был завершённый аукцион;
+// Новый диалог можно начать с любым незаблокированным пользователем;
 // заблокированный и несуществующий пользователь — ErrNotFound. Существующий диалог отдаётся всегда.
 func (q *Queries) OpenChatDialog(ctx context.Context, uid, peerID int64) (model.ChatDialog, error) {
 	if peerID == uid {
 		return model.ChatDialog{}, model.Errf(400, "validation", "Нельзя написать самому себе")
 	}
 	var peerBlocked bool
-	var peerDorm int16
 	err := q.db.QueryRowContext(ctx,
-		`SELECT blocked_at IS NOT NULL, COALESCE(dorm_id, 0) FROM users WHERE id = $1`, peerID).Scan(&peerBlocked, &peerDorm)
+		`SELECT blocked_at IS NOT NULL FROM users WHERE id = $1`, peerID).Scan(&peerBlocked)
 	if err != nil {
 		return model.ChatDialog{}, mapErr(err)
 	}
@@ -347,22 +330,12 @@ func (q *Queries) OpenChatDialog(ctx context.Context, uid, peerID int64) (model.
 	}
 
 	var frozen bool
-	var myDorm int16
 	if err := q.db.QueryRowContext(ctx,
-		`SELECT frozen_at IS NOT NULL, COALESCE(dorm_id, 0) FROM users WHERE id = $1`, uid).Scan(&frozen, &myDorm); err != nil {
+		`SELECT frozen_at IS NOT NULL FROM users WHERE id = $1`, uid).Scan(&frozen); err != nil {
 		return model.ChatDialog{}, mapErr(err)
 	}
 	if frozen {
 		return model.ChatDialog{}, model.Errf(403, "account_frozen", "%s", model.FrozenMessage(q.frozenReason(ctx, uid)))
-	}
-	if myDorm == 0 || myDorm != peerDorm {
-		together, err := hadAuctionTogether(ctx, q.db, uid, peerID)
-		if err != nil {
-			return model.ChatDialog{}, err
-		}
-		if !together {
-			return model.ChatDialog{}, model.Errf(403, "other_dorm", "Писать можно жильцам своего общежития")
-		}
 	}
 	id, err = ensureDialog(ctx, q.db, uid, peerID)
 	if err != nil {

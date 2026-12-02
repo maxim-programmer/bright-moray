@@ -65,7 +65,7 @@ type ChatDialog struct {
 	UpdatedAt   int64        `json:"updatedAt"` // время последнего сообщения
 }
 
-// ChatUser — результат поиска пользователей для нового диалога (в пределах общежития).
+// ChatUser — результат поиска пользователей для нового диалога.
 type ChatUser struct {
 	ID       int64  `json:"id"`
 	Username string `json:"username"`

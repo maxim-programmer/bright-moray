@@ -189,7 +189,7 @@ export const api = {
   // (realtime.js), REST — запасной путь, когда сокет не подключён
   chatDialogs: () => request('GET', '/api/chat/dialogs'), // { dialogs, unread }
   chatUnread: () => request('GET', '/api/chat/unread'), // { unread }
-  chatUsers: (q) => request('GET', `/api/chat/users${qs({ q })}`), // { users: [{ id, username, name, dialogId? }] } — своё общежитие
+  chatUsers: (q) => request('GET', `/api/chat/users${qs({ q })}`), // { users: [{ id, username, name, dialogId? }] }
   openChatDialog: (userId) => request('POST', '/api/chat/dialogs', { userId }), // → Dialog
   chatDialog: (id) => request('GET', `/api/chat/dialogs/${id}`), // → Dialog
   chatMessages: (id, params) => request('GET', `/api/chat/dialogs/${id}/messages${qs(params)}`), // before, limit → { messages, hasMore, myReadId, peerReadId }

@@ -266,7 +266,7 @@ func TestChatRestrictions(t *testing.T) {
 	})
 }
 
-func TestChatDialogsAndSearchAreDormScoped(t *testing.T) {
+func TestChatDialogsAndSearchAreAvailableAcrossDorms(t *testing.T) {
 	q, ctx := testQueries(t), context.Background()
 	a := newUser(t, q, 9001)
 	same := newUser(t, q, 9001)
@@ -288,8 +288,8 @@ func TestChatDialogsAndSearchAreDormScoped(t *testing.T) {
 	for _, u := range users {
 		seen[u.ID] = true
 	}
-	if seen[a.ID] || seen[other.ID] || seen[banned.ID] {
-		t.Errorf("в поиск попали лишние: self=%v other=%v banned=%v", seen[a.ID], seen[other.ID], seen[banned.ID])
+	if seen[a.ID] || !seen[other.ID] || seen[banned.ID] {
+		t.Errorf("ожидались пользователи из других общежитий, кроме себя и заблокированных: self=%v other=%v banned=%v", seen[a.ID], seen[other.ID], seen[banned.ID])
 	}
 	found, err := q.SearchChatUsers(ctx, a.ID, same.Username)
 	if err != nil || len(found) != 1 || found[0].ID != same.ID || found[0].DialogID != nil {
@@ -299,8 +299,8 @@ func TestChatDialogsAndSearchAreDormScoped(t *testing.T) {
 		t.Errorf("«%%» должен искаться буквально, got %d", len(found))
 	}
 
-	if _, err := q.OpenChatDialog(ctx, a.ID, other.ID); apiCode(err) != "other_dorm" {
-		t.Fatalf("чужое общежитие: %v", err)
+	if _, err := q.OpenChatDialog(ctx, a.ID, other.ID); err != nil {
+		t.Fatalf("диалог с пользователем другого общежития: %v", err)
 	}
 	if _, err := q.OpenChatDialog(ctx, a.ID, a.ID); apiCode(err) != "validation" {
 		t.Fatalf("диалог с самим собой: %v", err)
@@ -315,12 +315,12 @@ func TestChatDialogsAndSearchAreDormScoped(t *testing.T) {
 	if found, _ = q.SearchChatUsers(ctx, a.ID, same.Username); len(found) != 1 || found[0].DialogID == nil || *found[0].DialogID != d.ID {
 		t.Errorf("в поиске должен быть id существующего диалога: %+v", found)
 	}
-	// пользователь без общежития ничего не находит
+	// пользователь без общежития также видит пользователей других общежитий
 	if _, err := q.db.ExecContext(ctx, `UPDATE users SET dorm_id = NULL WHERE id = $1`, a.ID); err != nil {
 		t.Fatal(err)
 	}
-	if found, _ = q.SearchChatUsers(ctx, a.ID, ""); len(found) != 0 {
-		t.Errorf("без общежития поиск пуст, got %d", len(found))
+	if found, _ = q.SearchChatUsers(ctx, a.ID, ""); len(found) == 0 {
+		t.Errorf("без общежития поиск должен включать других пользователей")
 	}
 }
 
@@ -357,8 +357,8 @@ func TestAuctionFinishCreatesDialog(t *testing.T) {
 	q, ctx := testQueries(t), context.Background()
 	seller, winner, loser := newUser(t, q, 9001), newUser(t, q, 9002), newUser(t, q, 9002)
 
-	// до аукциона из разных общежитий написать друг другу нельзя
-	if _, err := q.OpenChatDialog(ctx, seller.ID, winner.ID); apiCode(err) != "other_dorm" {
+	// пользователи из разных общежитий могут написать друг другу до аукциона
+	if _, err := q.OpenChatDialog(ctx, seller.ID, winner.ID); err != nil {
 		t.Fatalf("до аукциона: %v", err)
 	}
 
