@@ -8,6 +8,7 @@ import CreateLotView from './views/CreateLotView.vue'
 import LotView from './views/LotView.vue'
 import ProfileView from './views/ProfileView.vue'
 import SettingsView from './views/SettingsView.vue'
+import UserProfileView from './views/UserProfileView.vue'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -19,6 +20,8 @@ const router = createRouter({
     { path: '/register', component: RegisterView, meta: { guestOnly: true } },
     { path: '/create', component: CreateLotView, meta: { needAuth: true } },
     { path: '/profile', component: ProfileView, meta: { needAuth: true } },
+    // публичный профиль доступен и без входа (GET /api/users/{id})
+    { path: '/users/:id(\\d+)', component: UserProfileView },
     { path: '/settings', component: SettingsView, meta: { needAuth: true } },
     {
       // Панель администратора. Роль проверяет и сервер (каждый /api/admin/* — 403 для не-админа),

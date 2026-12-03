@@ -60,6 +60,7 @@ async function exit() {
         </div>
       </div>
       <div class="profile-actions">
+        <router-link :to="'/users/' + user.id" class="button small light">Публичный профиль</router-link>
         <router-link to="/settings" class="button small light">Настройки</router-link>
         <button class="button small danger" @click="exit">Выйти</button>
         <div v-if="exitError" class="error">{{ exitError }}</div>

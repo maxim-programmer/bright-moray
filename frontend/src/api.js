@@ -164,6 +164,10 @@ export const api = {
   myLots: () => request('GET', '/api/me/lots'),
   myBidLots: () => request('GET', '/api/me/bids'),
 
+  // публичный профиль другого пользователя, сессия не нужна.
+  // { username, name, dorm, stats: { participated, lots, won, rating, complaints }, activeLots: [Lot] }
+  userProfile: (id) => request('GET', `/api/users/${encodeURIComponent(id)}`),
+
   // лоты. params: category, sub, q, status(active|finished|all), sort, priceMin, priceMax, dormId, page
   lots: (params) => request('GET', `/api/lots${qs(params)}`), // { lots, page, totalPages, total }
   lot: (id) => request('GET', `/api/lots/${id}`),
