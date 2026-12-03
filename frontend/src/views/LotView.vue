@@ -78,7 +78,7 @@ const galleryImages = computed(() => {
 const hasBids = computed(() => lot.value && lot.value.bidsCount > 0)
 const isOwner = computed(() => state.user && lot.value && lot.value.authorId === state.user.id)
 const isLeader = computed(() => state.user && lot.value && lot.value.leaderId === state.user.id)
-// Публичных профилей нет: имя лидера берём из его ставки
+// Имя лидера берём из его ставки, ссылка ведёт на публичный профиль по leaderId
 const leaderName = computed(() => {
   if (!lot.value || !lot.value.leaderId) return ''
   const bid = bids.value.find((b) => b.userId === lot.value.leaderId)
@@ -441,7 +441,7 @@ async function openRandom() {
           </div>
           <div class="param">
             <span class="muted">Продавец</span>
-            <b>{{ lot.authorUsername }}</b>
+            <b><router-link :to="'/users/' + lot.authorId" class="link">{{ lot.authorUsername }}</router-link></b>
           </div>
           <div v-if="dorm" class="param">
             <span class="muted">Общежитие</span>
@@ -463,7 +463,8 @@ async function openRandom() {
           <div class="price-big">{{ formatMoney(lot.currentPrice) }}</div>
           <p class="leader">
             Лидер:
-            <b>{{ lot.leaderId ? leaderName : 'ставок пока нет' }}</b>
+            <b v-if="lot.leaderId"><router-link :to="'/users/' + lot.leaderId" class="link">{{ leaderName }}</router-link></b>
+            <b v-else>ставок пока нет</b>
             <span v-if="isLeader" class="pill good">это вы</span>
           </p>
           <div v-if="awaitingResult" class="timer">Время вышло — подводим итоги…</div>
@@ -536,7 +537,10 @@ async function openRandom() {
             </div>
             <div v-if="hasBids" class="param">
               <span class="muted">Победитель</span>
-              <b>{{ leaderName }}</b>
+              <b>
+                <router-link v-if="lot.leaderId" :to="'/users/' + lot.leaderId" class="link">{{ leaderName }}</router-link>
+                <template v-else>{{ leaderName }}</template>
+              </b>
             </div>
             <div class="param">
               <span class="muted">Завершён</span>
@@ -545,7 +549,8 @@ async function openRandom() {
           </div>
           <!-- Контакты сервер присылает только продавцу и победителю; связь — во внутреннем чате -->
           <div v-if="lot.contact" class="contact-box">
-            {{ lot.contact.role }}: <b>{{ lot.contact.name }}</b>
+            {{ lot.contact.role }}:
+            <b><router-link :to="'/users/' + lot.contact.userId" class="link">{{ lot.contact.name }}</router-link></b>
             <div class="contact-actions">
               <button class="button small" type="button" @click="openContact(lot.contact)">Написать</button>
               <span class="muted small">Договоритесь о встрече в чате на сайте</span>
@@ -571,7 +576,7 @@ async function openRandom() {
       </thead>
       <tbody>
         <tr v-for="(bid, i) in bids" :key="bid.id" :class="{ top: i === 0 }">
-          <td>{{ bid.username }}</td>
+          <td><router-link :to="'/users/' + bid.userId" class="link">{{ bid.username }}</router-link></td>
           <td><b>{{ formatMoney(bid.amount) }}</b></td>
           <td>{{ formatDate(bid.createdAt) }}</td>
         </tr>

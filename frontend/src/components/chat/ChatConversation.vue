@@ -104,6 +104,14 @@ function onScroll() {
   if (nearBottom()) markActiveRead()
 }
 
+/* --- профиль собеседника --- */
+
+// На телефоне окно чата закрывает весь экран — прячем его, чтобы был виден открытый профиль
+function onProfileClick() {
+  menuOpen.value = false
+  if (window.matchMedia('(max-width: 560px)').matches) closeChat()
+}
+
 /* --- отправка --- */
 
 async function submit() {
@@ -201,9 +209,18 @@ onMounted(() => {
 <template>
   <header class="chat-head">
     <button class="chat-icon-button" type="button" aria-label="К списку диалогов" @click="backToList">←</button>
-    <div class="chat-peer">
-      <b>{{ peerName || (chat.opening ? 'Открываем диалог…' : 'Диалог') }}</b>
-      <span v-if="dialog" class="muted small">@{{ dialog.peer.username }}</span>
+    <router-link
+      v-if="dialog"
+      :to="'/users/' + dialog.peer.id"
+      class="chat-peer chat-peer-link"
+      title="Открыть профиль"
+      @click="onProfileClick"
+    >
+      <b>{{ peerName }}</b>
+      <span class="muted small">@{{ dialog.peer.username }}</span>
+    </router-link>
+    <div v-else class="chat-peer">
+      <b>{{ chat.opening ? 'Открываем диалог…' : 'Диалог' }}</b>
     </div>
     <div v-if="dialog" class="chat-menu">
       <button class="chat-icon-button" type="button" aria-label="Действия с диалогом" :aria-expanded="menuOpen" @click="menuOpen = !menuOpen">⋯</button>

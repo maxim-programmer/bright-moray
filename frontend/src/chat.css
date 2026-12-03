@@ -563,3 +563,19 @@
     display: none;
   }
 }
+
+/* имя собеседника в шапке — ссылка на его публичный профиль */
+.chat-peer-link {
+  color: inherit;
+  text-decoration: none;
+  border-radius: 6px;
+}
+
+.chat-peer-link:hover b {
+  text-decoration: underline;
+}
+
+.chat-peer-link:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.8);
+  outline-offset: 2px;
+}
