@@ -2,6 +2,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { api } from '../api'
+import RatingPanel from '../components/rating/RatingPanel.vue'
 import {
   state,
   getDormLabel,
@@ -17,7 +18,7 @@ import {
 
 const router = useRouter()
 const user = computed(() => state.user)
-const stats = ref({ created: 0, participated: 0, won: 0, sold: 0, rating: 0, complaints: 0 })
+const stats = ref({ created: 0, participated: 0, won: 0, sold: 0, rating: 0, deals: 0, complaints: 0 })
 const myLots = ref([])
 const myBidLots = ref([])
 const loading = ref(true)
@@ -66,7 +67,8 @@ async function exit() {
         <div v-if="exitError" class="error">{{ exitError }}</div>
       </div>
       <div class="profile-stats">
-        <div class="stat"><b>{{ stats.rating }}</b><span>рейтинг</span></div>
+        <a href="#rating" class="stat stat-link"><b>{{ user.rating ?? stats.rating }}</b><span>рейтинг</span></a>
+        <div class="stat"><b>{{ stats.deals }}</b><span>сделок</span></div>
         <div class="stat"><b>{{ stats.created }}</b><span>создано лотов</span></div>
         <div class="stat"><b>{{ stats.participated }}</b><span>участий в торгах</span></div>
         <div class="stat"><b>{{ stats.won }}</b><span>выиграно</span></div>
@@ -76,6 +78,8 @@ async function exit() {
 
     <div v-if="loading" class="muted">Загрузка…</div>
     <div v-if="error" class="error">{{ error }}</div>
+
+    <RatingPanel />
 
     <div v-if="!loading && !error" class="profile-columns">
       <!-- Слева: мои лоты -->

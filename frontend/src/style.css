@@ -1411,7 +1411,7 @@ textarea {
 .profile-stats {
   grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   gap: 12px;
 }
 
@@ -1817,4 +1817,185 @@ textarea {
 .params-group h2 {
   margin: 0;
   font-size: 18px;
+}
+
+/* ================= Рейтинг, сделки, заморозка ================= */
+
+.freeze-banner {
+  background: var(--warn-bg);
+  color: var(--warn);
+  border-bottom: 1px solid rgba(181, 86, 15, 0.2);
+}
+
+.freeze-inner {
+  max-width: 1360px;
+  margin: 0 auto;
+  padding: 10px 20px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: baseline;
+  font-size: 14px;
+}
+
+.stat-link {
+  transition: box-shadow 0.15s;
+}
+
+.stat-link:hover {
+  box-shadow: var(--shadow-hover);
+}
+
+.rating-panel {
+  background: var(--white);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 20px 24px;
+  margin-bottom: 28px;
+  scroll-margin-top: 90px; /* шапка закреплена: при переходе по #rating заголовок не прячется под ней */
+}
+
+.rating-summary {
+  display: flex;
+  gap: 20px;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.rating-big {
+  flex: none;
+  min-width: 84px;
+  height: 84px;
+  padding: 0 12px;
+  border-radius: 20px;
+  background: var(--light);
+  color: var(--main);
+  font-size: 34px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.rating-big.low {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
+.rating-rules {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+}
+
+.rating-warn {
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.rating-history {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+}
+
+.rating-row {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.rating-row:last-child {
+  border-bottom: none;
+}
+
+.rating-delta {
+  font-weight: 700;
+  font-size: 18px;
+  text-align: center;
+}
+
+.rating-delta.up {
+  color: var(--good);
+}
+
+.rating-delta.down {
+  color: var(--danger);
+}
+
+.rating-what {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.rating-links {
+  display: flex;
+  gap: 10px;
+}
+
+.rating-after {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
+}
+
+.deal-box {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(31, 138, 91, 0.2);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.deal-box.tone-bad .deal-text {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.deal-box.tone-good .deal-text {
+  color: var(--good);
+  font-weight: 600;
+}
+
+.deal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+@media (max-width: 560px) {
+  .rating-panel {
+    padding: 16px;
+  }
+
+  .rating-summary {
+    align-items: flex-start;
+  }
+
+  .rating-big {
+    min-width: 64px;
+    height: 64px;
+    font-size: 26px;
+  }
+
+  .rating-row {
+    grid-template-columns: 44px minmax(0, 1fr);
+  }
+
+  .rating-after {
+    grid-column: 2;
+    flex-direction: row;
+    gap: 8px;
+    align-items: baseline;
+  }
 }

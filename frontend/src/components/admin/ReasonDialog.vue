@@ -46,6 +46,8 @@ function submit() {
         {{ label }}<span v-if="!required" class="muted"> (необязательно)</span>
         <textarea ref="input" v-model="reason" rows="3" maxlength="1000"></textarea>
       </label>
+      <!-- дополнительные поля (например, срок заморозки) -->
+      <slot />
       <div v-if="localError || error" class="error">{{ localError || error }}</div>
       <div class="modal-actions">
         <button type="button" class="button light" :disabled="busy" @click="emit('cancel')">Отмена</button>

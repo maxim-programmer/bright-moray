@@ -7,6 +7,7 @@ import { api } from '../api'
 import { realtime, subscribeLot } from '../realtime'
 import { openContact } from '../chat'
 import { readLotNotifications } from '../notifications'
+import DealBox from '../components/rating/DealBox.vue'
 import { isLive, canAuthorEdit } from '../status'
 import { formatDuration } from '../auctionParams'
 import {
@@ -499,6 +500,12 @@ async function openRandom() {
               <button class="button small" type="button" @click="openContact(lot.contact)">Написать</button>
               <span class="muted small">Договоритесь о встрече в чате на сайте</span>
             </div>
+            <DealBox
+              v-if="lot.contact.deal"
+              :lot-id="lot.id"
+              :contact="lot.contact"
+              @changed="(deal) => (lot.contact = { ...lot.contact, deal })"
+            />
           </div>
           <p v-if="lot.moderationReason" class="moderation-reason">Комментарий администратора: {{ lot.moderationReason }}</p>
           <div v-if="error" class="error">{{ error }}</div>

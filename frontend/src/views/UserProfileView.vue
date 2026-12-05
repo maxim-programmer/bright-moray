@@ -78,6 +78,7 @@ onUnmounted(() => (alive = false))
       </div>
       <div class="profile-stats">
         <div class="stat"><b>{{ profile.stats.rating }}</b><span>рейтинг</span></div>
+        <div class="stat"><b>{{ profile.stats.deals ?? 0 }}</b><span>сделок</span></div>
         <div class="stat"><b>{{ profile.stats.participated }}</b><span>участий в торгах</span></div>
         <div class="stat"><b>{{ profile.stats.lots }}</b><span>создано лотов</span></div>
         <div class="stat"><b>{{ profile.stats.won }}</b><span>побед</span></div>

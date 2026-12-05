@@ -718,3 +718,42 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* ---------- Настройки: группы полей ---------- */
+
+.settings-group-title {
+  margin: 4px 0 12px;
+  font-size: 17px;
+}
+
+.settings-group-title:not(:first-child) {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+
+/* ---------- Карточка рейтинга: формы в строку ---------- */
+
+.admin-inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 14px;
+  margin: 14px 0;
+}
+
+.admin-inline-form .field {
+  margin: 0;
+}
+
+.admin-inline-form .narrow-field {
+  width: 140px;
+}
+
+.admin-inline-form .grow-field {
+  flex: 1 1 260px;
+}
+
+.admin-inline-form .error {
+  flex-basis: 100%;
+}

@@ -85,6 +85,16 @@ async function bootstrap() {
   return errors.length === 0
 }
 
+// Перечитать текущего пользователя (рейтинг и заморозка меняются по событиям сервера)
+export async function reloadUser() {
+  try {
+    const me = await api.me()
+    if (state.user && state.user.id === me.id) state.user = me
+  } catch {
+    // конец сессии обработает общая логика api; остальное не критично
+  }
+}
+
 /* ---------- Ошибки API и конец сессии ---------- */
 
 let unauthorizedHandler = null

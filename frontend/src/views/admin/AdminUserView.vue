@@ -5,6 +5,8 @@ import Pagination from '../../components/Pagination.vue'
 import ActivityCharts from '../../components/admin/ActivityCharts.vue'
 import ConfirmDialog from '../../components/admin/ConfirmDialog.vue'
 import ReasonDialog from '../../components/admin/ReasonDialog.vue'
+import AdminRatingCard from '../../components/admin/AdminRatingCard.vue'
+import { FREEZE_TERMS, freezeTermText } from '../../rating'
 import { vStack } from '../../components/admin/stackTable'
 import { adminApi } from '../../api'
 import { state, formatDate, formatMoney, getDormLabel } from '../../store'
@@ -132,10 +134,14 @@ async function unblock() {
   }
 }
 
-/* --- заморозка: вход и ставки работают, писать в чат и начинать диалоги нельзя --- */
+/* --- заморозка: вход и просмотр работают, ставки, новые лоты и чат — нет --- */
+
+const freezeDays = ref('') // '' — бессрочно
 
 async function freeze(reason) {
-  const updated = await action.exec(() => adminApi.freezeUser(id.value, reason))
+  const body = { reason }
+  if (freezeDays.value) body.days = Number(freezeDays.value)
+  const updated = await action.exec(() => adminApi.freezeUser(id.value, body))
   if (updated) {
     dialog.value = ''
     await refreshUser()
@@ -178,7 +184,7 @@ watch(eventType, () => {
         {{ user.username }}
         <span class="pill" :class="user.role === 'admin' ? 'good' : 'neutral'">{{ user.role === 'admin' ? 'Администратор' : 'Пользователь' }}</span>
         <span v-if="user.blocked" class="pill cancelled">Заблокирован</span>
-        <span v-if="user.frozen" class="pill bad">Чат заморожен</span>
+        <span v-if="user.frozen" class="pill bad">{{ user.frozenAuto ? 'Заморожен из-за рейтинга' : 'Заморожен' }}</span>
       </h2>
       <dl class="kv">
         <dt>ID</dt><dd>{{ user.id }}</dd>
@@ -191,7 +197,13 @@ watch(eventType, () => {
           <dt>Причина блокировки</dt><dd>{{ user.blockedReason || 'не указана' }}</dd>
         </template>
         <template v-if="user.frozen">
-          <dt>Чат заморожен</dt><dd>{{ user.frozenAt ? formatDate(user.frozenAt) : '—' }}<template v-if="user.frozenBy"> · администратор №{{ user.frozenBy }}</template></dd>
+          <dt>Заморожен</dt>
+          <dd>
+            {{ user.frozenAt ? formatDate(user.frozenAt) : '—' }}
+            <template v-if="user.frozenBy"> · администратор №{{ user.frozenBy }}</template>
+            <template v-else-if="user.frozenAuto"> · автоматически</template>
+            · {{ freezeTermText(user.frozenUntil) }}
+          </dd>
           <dt>Причина заморозки</dt><dd>{{ user.frozenReason || 'не указана' }}</dd>
         </template>
         <dt>Жалобы на чат</dt>
@@ -202,12 +214,14 @@ watch(eventType, () => {
         <template v-if="user.role !== 'admin' && !isSelf">
           <button v-if="!user.blocked" class="button danger" type="button" @click="open('block')">Заблокировать</button>
           <button v-else class="button" type="button" @click="open('unblock')">Разблокировать</button>
-          <button v-if="!user.frozen" class="button danger" type="button" @click="open('freeze')">Заморозить чат</button>
-          <button v-else class="button light" type="button" @click="open('unfreeze')">Разморозить чат</button>
+          <button v-if="!user.frozen" class="button danger" type="button" @click="open('freeze')">Заморозить</button>
+          <button v-else class="button light" type="button" @click="open('unfreeze')">Разморозить</button>
         </template>
         <span v-else class="muted small">Администратора заблокировать или заморозить нельзя.</span>
       </div>
     </div>
+
+    <AdminRatingCard :user="user" @changed="refreshUser" />
 
     <div class="admin-card">
       <h2>Статистика</h2>
@@ -331,8 +345,8 @@ watch(eventType, () => {
   />
   <ReasonDialog
     v-if="dialog === 'freeze'"
-    title="Заморозить чат пользователя"
-    hint="Пользователь сможет входить, делать ставки и читать переписку, но не сможет писать сообщения и начинать диалоги, пока вы его не разморозите."
+    title="Заморозить пользователя"
+    hint="Пользователь сможет входить, смотреть лоты и читать переписку, но не сможет делать ставки, создавать лоты и писать сообщения."
     confirm-text="Заморозить"
     :required="false"
     danger
@@ -340,11 +354,19 @@ watch(eventType, () => {
     :error="action.error.value"
     @confirm="freeze"
     @cancel="dialog = ''"
-  />
+  >
+    <label class="field">
+      Срок
+      <select v-model="freezeDays">
+        <option value="">Бессрочно (до решения администратора)</option>
+        <option v-for="t in FREEZE_TERMS" :key="t.days" :value="String(t.days)">{{ t.name }}</option>
+      </select>
+    </label>
+  </ReasonDialog>
   <ConfirmDialog
     v-if="dialog === 'unfreeze'"
-    title="Разморозить чат пользователя?"
-    hint="Пользователь снова сможет писать сообщения и начинать диалоги."
+    title="Разморозить пользователя?"
+    hint="Пользователь снова сможет делать ставки, создавать лоты и писать сообщения."
     confirm-text="Разморозить"
     :busy="action.busy.value"
     :error="action.error.value"

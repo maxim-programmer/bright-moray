@@ -161,6 +161,8 @@ export const api = {
   changeUsername: (newUsername) => request('PUT', '/api/me/username', { newUsername }),
   changePassword: (data) => request('PUT', '/api/me/password', data), // { current, newPassword, confirm }; другие устройства сервер разлогинит
   myStats: () => request('GET', '/api/me/stats'),
+  myRating: (params) => request('GET', `/api/me/rating${qs(params)}`), // limit, offset → RatingInfo
+  confirmDeal: (lotId) => request('POST', `/api/lots/${lotId}/deal/confirm`), // → DealState
   myLots: () => request('GET', '/api/me/lots'),
   myBidLots: () => request('GET', '/api/me/bids'),
 
@@ -221,15 +223,18 @@ const A = '/api/admin'
 
 export const adminApi = {
   // пользователи
-  users: (params) => request('GET', `${A}/users${qs(params)}`), // q, role, blocked, page
+  users: (params) => request('GET', `${A}/users${qs(params)}`), // q, role, blocked, frozen (true|false|auto), page
   user: (id) => request('GET', `${A}/users/${id}`), // { user, stats }
   userActivity: (id, params) => request('GET', `${A}/users/${id}/activity${qs(params)}`),
   userLots: (id, params) => request('GET', `${A}/users/${id}/lots${qs(params)}`),
   userBids: (id, params) => request('GET', `${A}/users/${id}/bids${qs(params)}`),
   blockUser: (id, reason) => request('POST', `${A}/users/${id}/block`, { reason }),
   unblockUser: (id) => request('POST', `${A}/users/${id}/unblock`),
-  freezeUser: (id, reason) => request('POST', `${A}/users/${id}/freeze`, { reason }), // чат закрыт, вход и ставки работают
+  freezeUser: (id, data) => request('POST', `${A}/users/${id}/freeze`, data), // { reason, days? } — ставки, лоты и чат закрыты
   unfreezeUser: (id) => request('POST', `${A}/users/${id}/unfreeze`),
+  freezeTerm: (id, data) => request('PUT', `${A}/users/${id}/freeze-term`, data), // { days? | until? }, пусто — бессрочно
+  userRating: (id, params) => request('GET', `${A}/users/${id}/rating${qs(params)}`), // RatingInfo
+  adjustRating: (id, delta, reason) => request('POST', `${A}/users/${id}/rating`, { delta, reason }),
 
   // жалобы на чат. Переписку можно читать только через жалобу; каждое чтение (evidence, messages) пишется в журнал
   chatReports: (params) => request('GET', `${A}/chat/reports${qs(params)}`), // status, userId, page → { reports, … }

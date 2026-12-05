@@ -11,13 +11,14 @@ import { useLoader, useAction } from './useAdmin'
 const q = ref('')
 const role = ref('')
 const blocked = ref('')
+const frozen = ref('')
 const page = ref(1)
 const users = ref([])
 const total = ref(0)
 const totalPages = ref(1)
 
 const loader = useLoader(() =>
-  adminApi.users({ q: q.value.trim(), role: role.value, blocked: blocked.value, page: page.value })
+  adminApi.users({ q: q.value.trim(), role: role.value, blocked: blocked.value, frozen: frozen.value, page: page.value })
 )
 
 async function load() {
@@ -93,6 +94,15 @@ onMounted(load)
         <option value="true">Заблокированные</option>
       </select>
     </label>
+    <label class="field">
+      Заморозка
+      <select v-model="frozen" @change="search">
+        <option value="">Все</option>
+        <option value="true">Замороженные</option>
+        <option value="auto">Заморожены из-за рейтинга</option>
+        <option value="false">Не замороженные</option>
+      </select>
+    </label>
     <button class="button" type="submit">Найти</button>
   </form>
 
@@ -105,7 +115,7 @@ onMounted(load)
       <thead>
         <tr>
           <th>ID</th><th>Никнейм</th><th>Имя</th><th>Роль</th><th>Состояние</th>
-          <th class="num">Лотов</th><th class="num">Ставок</th><th>Регистрация</th><th>Активность</th><th></th>
+          <th class="num">Рейтинг</th><th class="num">Лотов</th><th class="num">Ставок</th><th>Регистрация</th><th>Активность</th><th></th>
         </tr>
       </thead>
       <tbody>
@@ -116,8 +126,9 @@ onMounted(load)
           <td><span class="pill" :class="u.role === 'admin' ? 'good' : 'neutral'">{{ u.role === 'admin' ? 'Админ' : 'Пользователь' }}</span></td>
           <td>
             <span class="pill" :class="u.blocked ? 'cancelled' : 'good'">{{ u.blocked ? 'Заблокирован' : 'Активен' }}</span>
-            <span v-if="u.frozen" class="pill bad">Чат заморожен</span>
+            <span v-if="u.frozen" class="pill bad">{{ u.frozenAuto ? 'Заморожен (рейтинг)' : 'Заморожен' }}</span>
           </td>
+          <td class="num">{{ u.rating }}</td>
           <td class="num">{{ u.lotsCount }}</td>
           <td class="num">{{ u.bidsCount }}</td>
           <td class="nowrap">{{ formatDate(u.createdAt) }}</td>

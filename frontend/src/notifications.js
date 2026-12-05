@@ -7,12 +7,13 @@
 
 import { reactive, watch } from 'vue'
 import { api } from './api'
-import { state } from './store'
+import { state, reloadUser } from './store'
 import { onChatEvent } from './realtime'
 import { openDialog } from './chat'
 import { upsertNote, appendPage, markRead, lotIdFromPath, noteTarget } from './notificationsUtil'
 
 const PAGE = 20
+const USER_TYPES = new Set(['rating_changed', 'account_frozen', 'account_unfrozen'])
 const TOAST_MS = 6000
 const MAX_TOASTS = 3
 
@@ -143,6 +144,8 @@ onChatEvent((message) => {
     case 'notification': {
       const note = message.notification
       if (!note) return
+      // рейтинг и заморозка видны в шапке и профиле — перечитываем пользователя
+      if (USER_TYPES.has(note.type)) reloadUser()
       if (notifications.loaded) notifications.list = upsertNote(notifications.list, note)
       if (typeof message.unread === 'number') notifications.unread = message.unread
       else if (!note.read) notifications.unread++

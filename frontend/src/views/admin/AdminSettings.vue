@@ -15,14 +15,51 @@ const saved = ref('')
 const FIELDS = [
   {
     key: 'moderationMinAuctions',
+    group: 'moderation',
     label: 'Модерация: новичок — проведено аукционов меньше, шт',
     hint: 'Лоты авторов, завершивших меньше N аукционов, уходят на модерацию. 0 — признак выключен'
   },
   {
     key: 'moderationLotsPerHour',
+    group: 'moderation',
     label: 'Модерация: подозрительная активность — лотов за час, шт',
     hint: 'K-й и следующие лоты за час (считая новый) уходят на модерацию. 0 — признак выключен'
+  },
+  {
+    key: 'ratingStart',
+    group: 'rating',
+    label: 'Стартовый рейтинг нового пользователя',
+    hint: 'Буфер, чтобы одна сорванная сделка не замораживала новичка сразу. Действует для новых регистраций'
+  },
+  {
+    key: 'ratingDealReward',
+    group: 'rating',
+    label: 'Начисление за состоявшуюся сделку',
+    hint: 'Получают обе стороны, когда сделку подтвердили (или одна подтвердила, а вторая молчала 7 дней)'
+  },
+  {
+    key: 'ratingDealPenalty',
+    group: 'rating',
+    label: 'Списание за сорванную сделку',
+    hint: 'С того, кто сорвал сделку, — по решению по жалобе «не вышел на связь»'
+  },
+  {
+    key: 'ratingComplaintPenalty',
+    group: 'rating',
+    label: 'Списание за подтверждённую жалобу',
+    hint: 'С того, на кого пожаловались, когда администратор принял жалобу'
+  },
+  {
+    key: 'ratingFreezeBelow',
+    group: 'rating',
+    min: -1000,
+    label: 'Автозаморозка: рейтинг ниже',
+    hint: 'Опустился ниже — аккаунт замораживается автоматически, срок назначает администратор. Не выше стартового'
   }
+]
+const GROUPS = [
+  { id: 'moderation', title: 'Модерация новых лотов' },
+  { id: 'rating', title: 'Рейтинг и автозаморозка' }
 ]
 
 const loadSettings = useLoader(() => adminApi.settings())
@@ -147,23 +184,30 @@ onMounted(loadAll)
 
 <template>
   <section class="admin-section">
-    <h2>Модерация новых лотов</h2>
+    <h2>Системные настройки</h2>
     <div v-if="loadSettings.error.value" class="error">{{ loadSettings.error.value }}</div>
     <form v-if="form" class="admin-card" @submit.prevent="saveSettings">
-      <div class="settings-grid">
-        <label v-for="f in FIELDS" :key="f.key" class="field">
-          {{ f.label }}
-          <input v-model="form[f.key]" type="number" min="0" step="1" />
-          <small>
-            {{ f.hint }}
-            <template v-if="defaults"> По умолчанию: {{ defaults[f.key] }}.</template>
-          </small>
-        </label>
-      </div>
-      <p class="muted small">
-        Если оба значения 0, лоты не проверяются; чтобы проверять все, поставьте лимит в час 1. Лоты администраторов
-        не проверяются. Проведённым считается завершённый аукцион, не снятый с публикации.
-      </p>
+      <template v-for="g in GROUPS" :key="g.id">
+        <h3 class="settings-group-title">{{ g.title }}</h3>
+        <div class="settings-grid">
+          <label v-for="f in FIELDS.filter((x) => x.group === g.id)" :key="f.key" class="field">
+            {{ f.label }}
+            <input v-model="form[f.key]" type="number" :min="f.min ?? 0" step="1" />
+            <small>
+              {{ f.hint }}
+              <template v-if="defaults"> По умолчанию: {{ defaults[f.key] }}.</template>
+            </small>
+          </label>
+        </div>
+        <p v-if="g.id === 'moderation'" class="muted small">
+          Если оба значения 0, лоты не проверяются; чтобы проверять все, поставьте лимит в час 1. Лоты администраторов
+          не проверяются. Проведённым считается завершённый аукцион, не снятый с публикации.
+        </p>
+        <p v-else class="muted small">
+          Все изменения рейтинга записываются в историю пользователя и журнал событий. Новые значения действуют
+          для следующих изменений; уже начисленное не пересчитывается.
+        </p>
+      </template>
       <div v-if="settingsAction.error.value" class="error">{{ settingsAction.error.value }}</div>
       <div v-if="saved" class="success">{{ saved }}</div>
       <div class="admin-actions">
