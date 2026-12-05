@@ -1,0 +1,235 @@
+/* Жалобы на участников торгов: форма на странице лота, страницы «Мои жалобы» и карточка жалобы */
+
+.complaint-box {
+  margin-top: 12px;
+}
+
+.complaint-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 8px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--white);
+}
+
+.complaint-form h3 {
+  margin: 0;
+}
+
+.complaint-form p {
+  margin: 0;
+}
+
+.complaint-check {
+  font-weight: 400;
+  align-items: flex-start;
+}
+
+.complaint-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.complaint-shots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.complaint-shot {
+  position: relative;
+  width: 84px;
+  height: 84px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--light);
+  flex: 0 0 auto;
+}
+
+.complaint-shot img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.complaint-shot.add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed var(--soft);
+  color: var(--main);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+}
+
+.complaint-shot.add.busy {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+.complaint-shot-remove {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(21, 21, 21, 0.65);
+  color: var(--white);
+  font-size: 15px;
+  line-height: 22px;
+  cursor: pointer;
+}
+
+/* страница жалобы */
+
+.complaint-card {
+  background: var(--white);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 20px;
+  margin-bottom: 16px;
+  min-width: 0;
+}
+
+.complaint-card h2 {
+  margin-top: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.complaint-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.complaint-gallery {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.complaint-gallery a {
+  display: block;
+  width: 120px;
+  height: 120px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--light);
+}
+
+.complaint-gallery img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.complaint-chat {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.complaint-chat li {
+  max-width: 80%;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--light);
+  align-self: flex-start;
+  overflow-wrap: anywhere;
+}
+
+.complaint-chat li.author {
+  align-self: flex-end;
+  background: var(--good-bg);
+}
+
+.complaint-chat li.system {
+  align-self: center;
+  max-width: 100%;
+  background: transparent;
+  color: var(--muted);
+  font-size: 14px;
+  text-align: center;
+}
+
+.complaint-chat .meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 13px;
+  margin-bottom: 2px;
+}
+
+.complaint-outcome {
+  font-weight: 600;
+}
+
+.complaint-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.complaint-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  align-items: center;
+  padding: 14px 16px;
+  background: var(--white);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  color: inherit;
+  text-decoration: none;
+}
+
+.complaint-row:hover {
+  box-shadow: var(--shadow-hover);
+}
+
+.complaint-row .title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.complaint-row .sub {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 600px) {
+  .complaint-row {
+    grid-template-columns: 1fr;
+  }
+
+  .complaint-chat li {
+    max-width: 100%;
+  }
+}
+
+.narrow-page {
+  max-width: 860px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.narrow-page h1 {
+  margin-bottom: 0;
+}

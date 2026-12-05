@@ -10,6 +10,8 @@ import LotView from './views/LotView.vue'
 import ProfileView from './views/ProfileView.vue'
 import SettingsView from './views/SettingsView.vue'
 import UserProfileView from './views/UserProfileView.vue'
+import ComplaintsView from './views/ComplaintsView.vue'
+import ComplaintView from './views/ComplaintView.vue'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -25,6 +27,8 @@ const router = createRouter({
     // публичный профиль доступен и без входа (GET /api/users/{id})
     { path: '/users/:id(\\d+)', component: UserProfileView },
     { path: '/settings', component: SettingsView, meta: { needAuth: true } },
+    { path: '/complaints', component: ComplaintsView, meta: { needAuth: true } },
+    { path: '/complaints/:id(\d+)', component: ComplaintView, meta: { needAuth: true } },
     {
       // Панель администратора. Роль проверяет и сервер (каждый /api/admin/* — 403 для не-админа),
       // здесь только не показываем обычному пользователю пустые страницы.
@@ -39,6 +43,8 @@ const router = createRouter({
         { path: 'lots/:id', component: () => import('./views/admin/AdminLotView.vue') },
         { path: 'auctions', component: () => import('./views/admin/AdminAuctions.vue') },
         { path: 'auctions/:id', component: () => import('./views/admin/AdminAuctionView.vue') },
+        { path: 'complaints', component: () => import('./views/admin/AdminComplaints.vue') },
+        { path: 'complaints/:id', component: () => import('./views/admin/AdminComplaintView.vue') },
         { path: 'reports', component: () => import('./views/admin/AdminReports.vue') },
         { path: 'reports/:id', component: () => import('./views/admin/AdminReportView.vue') },
         { path: 'events', component: () => import('./views/admin/AdminEvents.vue') },

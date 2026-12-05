@@ -214,7 +214,14 @@ export const api = {
   readNotification: (id) => request('POST', `/api/notifications/${id}/read`), // { unread }
   readAllNotifications: (lotId) => request('POST', '/api/notifications/read-all', lotId ? { lotId } : {}), // { unread }
   notificationSettings: () => request('GET', '/api/notifications/settings'), // { types, disabled }
-  saveNotificationSettings: (disabled) => request('PUT', '/api/notifications/settings', { disabled }) // { types, disabled }
+  saveNotificationSettings: (disabled) => request('PUT', '/api/notifications/settings', { disabled }), // { types, disabled }
+
+  // жалобы на участников торгов (после окончания аукциона, одна на лот от одного автора)
+  complaintTypes: () => request('GET', '/api/complaints/types'), // [{ type, label }]
+  // { lotId, targetId, type, description, images: [url], attachChat } → Complaint
+  createComplaint: (data) => request('POST', '/api/complaints', data),
+  myComplaints: (params) => request('GET', `/api/complaints${qs(params)}`), // page → { complaints, total, … }
+  complaint: (id) => request('GET', `/api/complaints/${id}`) // → Complaint
 }
 
 // Админ-панель (/api/admin/*, только роль admin). Списки постраничные: { <ключ>, total, page, pageSize, totalPages }.
@@ -242,6 +249,12 @@ export const adminApi = {
   chatEvidence: (id) => request('GET', `${A}/chat/reports/${id}/evidence`), // { report, messages, hasMore }
   chatReportMessages: (id, params) => request('GET', `${A}/chat/reports/${id}/messages${qs(params)}`), // before, limit
   resolveChatReport: (id, data) => request('POST', `${A}/chat/reports/${id}/resolve`, data), // { status, resolution? } → { report }
+
+  // жалобы на участников торгов: очередь, карточка с доказательствами, решение (последствия применяет сервер)
+  complaints: (params) => request('GET', `${A}/complaints${qs(params)}`), // status, type, userId, lotId, page → { complaints, … }
+  complaint: (id) => request('GET', `${A}/complaints/${id}`), // → Complaint (с описанием, скриншотами и перепиской)
+  // { decision: accept|reject, comment, penalty?, sanction: ''|freeze|block, freezeDays? } → Complaint
+  resolveComplaint: (id, data) => request('POST', `${A}/complaints/${id}/resolve`, data),
 
   // модерация лотов
   lots: (params) => request('GET', `${A}/lots${qs(params)}`), // status, q, page

@@ -5,5 +5,6 @@ import './style.css'
 import './admin.css'
 import './chat.css'
 import './notifications.css'
+import './complaints.css'
 
 createApp(App).use(router).mount('#app')

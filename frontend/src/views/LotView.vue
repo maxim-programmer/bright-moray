@@ -8,6 +8,7 @@ import { realtime, subscribeLot } from '../realtime'
 import { openContact } from '../chat'
 import { readLotNotifications } from '../notifications'
 import DealBox from '../components/rating/DealBox.vue'
+import ComplaintBox from '../components/complaints/ComplaintBox.vue'
 import { isLive, canAuthorEdit } from '../status'
 import { formatDuration } from '../auctionParams'
 import {
@@ -84,6 +85,11 @@ const leaderName = computed(() => {
   const bid = bids.value.find((b) => b.userId === lot.value.leaderId)
   return bid ? bid.username : '—'
 })
+
+// Жалоба подана: вместо формы — ссылка на неё (одна жалоба на лот)
+function complaintCreated(c) {
+  lot.value = { ...lot.value, myComplaintId: c.id }
+}
 
 /* --- Уведомления --- */
 
@@ -468,6 +474,7 @@ async function openRandom() {
           <span class="pill cancelled">{{ getStatusText(lot) }}</span>
           <p>Аукцион отменён. Ставки больше не принимаются.</p>
           <p v-if="lot.moderationReason" class="moderation-reason">Причина: {{ lot.moderationReason }}</p>
+          <ComplaintBox :lot="lot" :bids="bids" @created="complaintCreated" />
         </div>
 
         <!-- Завершён -->
@@ -508,6 +515,7 @@ async function openRandom() {
             />
           </div>
           <p v-if="lot.moderationReason" class="moderation-reason">Комментарий администратора: {{ lot.moderationReason }}</p>
+          <ComplaintBox :lot="lot" :bids="bids" @created="complaintCreated" />
           <div v-if="error" class="error">{{ error }}</div>
         </div>
 
