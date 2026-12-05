@@ -61,7 +61,8 @@
 | PUT | `/me/profile` | `{ name, dormId }` → `User` |
 | PUT | `/me/username` | `{ newUsername }` → `User` |
 | PUT | `/me/password` | `{ current, newPassword, confirm }` → `{ status }`; текущий пароль проверяется |
-| GET | `/me/stats` | `{ created, participated, won, sold, rating, complaints }` (`rating = won + sold`; `complaints` — подтверждённые жалобы) |
+| GET | `/me/stats` | `{ created, participated, won, sold, rating, deals, complaints }` (`rating` — текущий рейтинг, `deals` — состоявшиеся сделки, `complaints` — подтверждённые жалобы) |
+| GET | `/me/rating?limit=&offset=` | `RatingInfo` — рейтинг, правила и история изменений (см. «Рейтинг и заморозка») |
 | GET | `/me/lots` | `[Lot]` — мои лоты (все статусы) |
 | GET | `/me/bids` | `[Lot]` — лоты, где я ставил; `myMaxBid` — моя максимальная ставка |
 
@@ -69,13 +70,52 @@
 
 | Метод | Путь | Ответ |
 |---|---|---|
-| GET | `/users/{id}` | `{ username, name, dorm, stats: { participated, lots, won, rating, complaints }, activeLots: [Lot] }` |
+| GET | `/users/{id}` | `{ username, name, dorm, stats: { participated, lots, won, rating, deals, complaints }, activeLots: [Lot] }` |
 
 Запрос не требует сессии. Профиль содержит имя, никнейм, название общежития, число аукционов с участием,
-созданных лотов, побед, рейтинг (`won + sold`) и подтверждённых жалоб. `complaints` учитывает только жалобы,
+созданных лотов, побед, рейтинг, состоявшихся сделок и подтверждённых жалоб. `complaints` учитывает только жалобы,
 рассмотренные администратором со статусом `resolved`; отклонённые и ожидающие рассмотрения не учитываются.
 `activeLots` содержит только опубликованные лоты пользователя, которые ещё торгуются. Пароль, ID аккаунта, роль,
 статус/причина блокировки и причины модерации в профиле не возвращаются. Несуществующий пользователь — `404`.
+
+## Рейтинг и заморозка
+Рейтинг меняется только по событиям сделок и жалоб (и вручную администратором — с причиной):
+
+| Событие | Изменение (по умолчанию, настраивает администратор) |
+|---|---|
+| регистрация | стартовый буфер `ratingStart` = 10: один срыв не замораживает новичка сразу |
+| сделка состоялась | `+ratingDealReward` (2) обеим сторонам |
+| сделка сорвана (жалоба «не вышел на связь» принята) | `−ratingDealPenalty` (5) сорвавшему |
+| жалоба подтверждена (остальные типы) | `−ratingComplaintPenalty` (3) тому, на кого жаловались |
+
+Каждое изменение пишется в историю пользователя с причиной, в журнал событий (`user.rating_changed`) и приходит
+уведомлением `rating_changed`. Если после списания рейтинг **ниже** порога `ratingFreezeBelow` (0), аккаунт
+замораживается автоматически (`user.frozen` с `auto: true`, уведомление `account_frozen`) — бессрочно, пока администратор
+не назначит срок или не снимет заморозку. Заморозка с истёкшим сроком перестаёт действовать сразу, а фоновая задача
+раз в минуту снимает её окончательно (`user.unfrozen` с `expired: true`, уведомление `account_unfrozen`).
+
+**Замороженный** входит, смотрит лоты и читает переписку, но не делает ставок, не создаёт лотов и не пишет в чат
+(`403 account_frozen`). В `User` (ответ `/auth/me`) есть `rating`, `frozen`, `frozenUntil?` (мс Unix) и `frozenReason?`.
+
+```
+RatingInfo   = { rating, freezeBelow, dealReward, dealPenalty, complaintPenalty, frozen, frozenAuto, frozenUntil?,
+                 frozenReason?, history: [RatingChange], total }
+RatingChange = { id, delta, ratingAfter, kind, kindLabel, reason, lotId?, complaintId?, byAdmin, createdAt }
+```
+`kind`: `deal_completed`, `deal_failed`, `complaint`, `admin`.
+
+### Сделки
+Когда аукцион завершается с победителем, в той же транзакции появляется сделка «продавец ↔ победитель». Её состояние видят
+только стороны — в `contact.deal` ответа `GET /lots/{id}`:
+`DealState = { status: pending|completed|failed|cancelled, myConfirmed, peerConfirmed, autoConfirmAt?, closedAt? }`.
+
+| Метод | Путь | Тело / ответ |
+|---|---|---|
+| POST | `/lots/{id}/deal/confirm` | → `DealState`. Сторона подтверждает, что сделка состоялась; когда подтвердили обе — `completed` и рейтинг обеим. Не сторона — `404`, закрытая сделка — `409 deal_closed`, повторно — `409 already_confirmed` |
+
+Если одна сторона подтвердила, а вторая за 7 дней не подтвердила и не пожаловалась, сделка засчитывается автоматически
+(`autoConfirmAt`). Аннулирование итога аукциона администратором отменяет незакрытую сделку, удаление спорной ставки
+переносит её на нового победителя (подтверждения сбрасываются).
 
 ## Лоты
 `Lot = { id, title, description, image, thumb, images?, category, subcategory, authorId, authorUsername, dormId,
@@ -378,18 +418,23 @@ Notification = { id, type, title, body, lotId?, dialogId?, complaintId?, count, 
 ### Пользователи
 | Метод | Путь | Описание |
 |---|---|---|
-| GET | `/admin/users` | Список и поиск. Query: `q` (ID, имя или username), `role`, `blocked` (`true`/`false`) → `{ users: [AdminUser], … }` |
+| GET | `/admin/users` | Список и поиск. Query: `q` (ID, имя или username), `role`, `blocked` (`true`/`false`), `frozen` (`true`/`false`/`auto` — заморожены из-за рейтинга) → `{ users: [AdminUser], … }` |
 | GET | `/admin/users/{id}` | `{ user: AdminUser, stats: UserStats }` — подробная информация |
 | GET | `/admin/users/{id}/activity` | История активности (события, где пользователь — субъект или исполнитель). Query: `type`, `from`, `to` → `{ events, … }` |
 | GET | `/admin/users/{id}/lots` | Все лоты пользователя любых статусов (`status` — фильтр) → `{ lots, … }` |
 | GET | `/admin/users/{id}/bids` | История ставок → `{ bids: [{ id, lotId, lotTitle, lotStatus, amount, createdAt, leading }], … }` |
 | POST | `/admin/users/{id}/block` | `{ reason? }` → `AdminUser`; отзывает все сессии. Администратора и себя заблокировать нельзя (409) |
 | POST | `/admin/users/{id}/unblock` | → `AdminUser` |
-| POST | `/admin/users/{id}/freeze` | `{ reason? }` → `AdminUser`; заморозка: вход и ставки работают, но писать в чат и начинать диалоги нельзя (`403 account_frozen`). Администратора и себя заморозить нельзя (409) |
+| POST | `/admin/users/{id}/freeze` | `{ reason?, days? \| until? }` → `AdminUser`; заморозка: вход и просмотр работают, ставки, создание лотов и чат — нет (`403 account_frozen`). Срок — `days` (1…3650) или `until` (мс Unix); без срока — до решения администратора. Администратора и себя заморозить нельзя (409) |
+| PUT | `/admin/users/{id}/freeze-term` | `{ days? \| until? }` → `AdminUser` — назначить или изменить срок действующей заморозки (пустое тело — бессрочно); так решается судьба автоматически замороженных. Не заморожен — `409 not_frozen` |
 | POST | `/admin/users/{id}/unfreeze` | → `AdminUser` |
+| GET | `/admin/users/{id}/rating?limit=&offset=` | `RatingInfo` пользователя |
+| POST | `/admin/users/{id}/rating` | `{ delta, reason }` → `AdminUser` — ручное изменение рейтинга (−1000…1000, не 0; причина обязательна). Может вызвать автозаморозку |
 
-`AdminUser = { id, username, name, dormId, createdAt, role, frozen, blocked, blockedAt, blockedReason?, blockedBy?,
-frozenAt, frozenReason?, frozenBy?, lotsCount, bidsCount, lastActivity }`.
+Пользователь получает уведомления о заморозке (с причиной и сроком), смене срока и снятии.
+
+`AdminUser = { id, username, name, dormId, createdAt, role, rating, frozen, frozenAuto, blocked, blockedAt, blockedReason?, blockedBy?,
+frozenAt, frozenUntil?, frozenReason?, frozenBy?, lotsCount, bidsCount, lastActivity }`.
 
 ### Жалобы на чат
 Администратор читает чужую переписку **только при наличии жалобы**: других путей к диалогам пользователей нет. Каждое чтение
@@ -465,8 +510,11 @@ topUsers: [{ id, username, name, lots, bids, score }], activeWindowDefault, from
 | GET | `/admin/settings` | `{ settings, defaults }` |
 | PUT | `/admin/settings` | Любые из полей `settings`; остальные не меняются → `{ settings, defaults }` |
 
-`settings = { moderationMinAuctions, moderationLotsPerHour }` — правила модерации новых лотов (порог аукционов для новичков,
-0…100 000, по умолчанию 3, и лотов за час, 0…1 000, по умолчанию 5; 0 — признак выключен). Настройки действуют на новые лоты.
+`settings = { moderationMinAuctions, moderationLotsPerHour, ratingStart, ratingDealReward, ratingDealPenalty,
+ratingComplaintPenalty, ratingFreezeBelow }`. Модерация новых лотов: порог аукционов для новичков (0…100 000, по умолчанию 3)
+и лотов за час (0…1 000, по умолчанию 5; 0 — признак выключен), действует на новые лоты. Рейтинг: стартовый буфер (0…1 000,
+по умолчанию 10), начисление за сделку (0…100, 2), списания за срыв (0…100, 5) и за подтверждённую жалобу (0…100, 3), порог
+автозаморозки (−1 000…1 000, 0; не выше стартового рейтинга — иначе новички замораживались бы сразу).
 Пока администратор ничего не менял, действуют значения по умолчанию. Параметры аукционов (шаг ставки, длительность, антиснайп)
 администратор не настраивает: их задаёт автор лота.
 
