@@ -285,6 +285,29 @@ button {
   text-align: center;
 }
 
+/* Кнопки внизу формы: основная на всю ширину, дополнительные под ней */
+.form-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Предупреждение в форме (например, «после сохранения лот уйдёт на модерацию») */
+.form-notice {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--warn-bg);
+  color: var(--warn);
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.form-notice.info {
+  background: var(--light);
+  color: var(--dark);
+}
+
 .field {
   display: flex;
   flex-direction: column;

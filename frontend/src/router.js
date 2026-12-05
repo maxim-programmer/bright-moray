@@ -5,6 +5,7 @@ import CatalogView from './views/CatalogView.vue'
 import LoginView from './views/LoginView.vue'
 import RegisterView from './views/RegisterView.vue'
 import CreateLotView from './views/CreateLotView.vue'
+import EditLotView from './views/EditLotView.vue'
 import LotView from './views/LotView.vue'
 import ProfileView from './views/ProfileView.vue'
 import SettingsView from './views/SettingsView.vue'
@@ -16,6 +17,7 @@ const router = createRouter({
     { path: '/', component: HomeView },
     { path: '/lots', component: CatalogView },
     { path: '/lots/:id', component: LotView },
+    { path: '/lots/:id/edit', component: EditLotView, meta: { needAuth: true } },
     { path: '/login', component: LoginView, meta: { guestOnly: true } },
     { path: '/register', component: RegisterView, meta: { guestOnly: true } },
     { path: '/create', component: CreateLotView, meta: { needAuth: true } },

@@ -185,6 +185,9 @@ export const api = {
     return request('POST', '/api/uploads', form) // { url, thumb }
   },
   createLot: (data) => request('POST', '/api/lots', data), // data.images — от 1 до 5 url, первый главный
+  // Правка лота автором: те же поля, что при создании (images — url загруженных и уже прикреплённых фото).
+  // Можно на модерации, после отклонения, до начала аукциона и пока нет ставок → { lot, changed, resubmitted }
+  editLot: (id, data) => request('PUT', `/api/lots/${id}`, data),
   // Автор задаёт полный набор фото (порядок важен, первое — главное). Пока аукцион не начался
   // (pending, rejected, approved); одобренный или отклонённый лот возвращается на модерацию.
   setLotImages: (id, images) => request('PUT', `/api/lots/${id}/images`, { images }), // → Lot
