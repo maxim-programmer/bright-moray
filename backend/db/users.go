@@ -97,7 +97,8 @@ func (q *Queries) ChangeUsername(ctx context.Context, id int64, newUsername stri
 }
 
 // ChangePassword меняет хеш пароля и в той же транзакции отзывает все сессии пользователя:
-// украденный refresh-токен не должен пережить смену пароля.
+// украденный refresh-токен не должен пережить смену пароля, а выданные раньше access-токены
+// перестают приниматься (tokens_valid_after).
 func (q *Queries) ChangePassword(ctx context.Context, id int64, passwordHash string) error {
 	tx, err := q.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -105,7 +106,8 @@ func (q *Queries) ChangePassword(ctx context.Context, id int64, passwordHash str
 	}
 	defer tx.Rollback()
 
-	res, err := tx.ExecContext(ctx, `UPDATE users SET password = $1 WHERE id = $2`, passwordHash, id)
+	res, err := tx.ExecContext(ctx, `UPDATE users SET password = $1, tokens_valid_after = $3 WHERE id = $2`,
+		passwordHash, id, TokensCutoff())
 	if err != nil {
 		return mapErr(err)
 	}

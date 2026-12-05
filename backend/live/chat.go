@@ -253,6 +253,14 @@ func (h *Hub) DisconnectUser(uid int64) {
 	}
 }
 
+// EndSessions закрывает все соединения пользователя после отзыва его сессий (смена или восстановление
+// пароля, «выйти везде»). Клиенты переподключатся: со свежим токеном — как пользователь, со старым — анонимно.
+func (h *Hub) EndSessions(uid int64) {
+	for _, c := range h.userTargets(uid, nil) {
+		c.closeWith(ws.ClosePolicy, "session revoked")
+	}
+}
+
 /* ---------- обработка сообщений клиента ---------- */
 
 func (c *client) chatFailure(err error, reqID string, dialogID int64) {

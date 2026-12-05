@@ -85,7 +85,13 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, err)
 		return
 	}
-	user, err := h.q.CreateUser(r.Context(), req.Username, string(hash), req.Name, req.DormID)
+	// коды восстановления создаются вместе с аккаунтом и показываются один раз — в ответе на регистрацию
+	codes, codeHashes, err := newRecoveryCodes()
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	user, err := h.q.RegisterUser(r.Context(), req.Username, string(hash), req.Name, req.DormID, codeHashes)
 	switch {
 	case errors.Is(err, db.ErrConflict):
 		writeError(w, http.StatusConflict, "username_taken", "Такой никнейм уже занят")
@@ -105,7 +111,13 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, user)
+	writeJSON(w, http.StatusCreated, registerResp{User: user, RecoveryCodes: codes})
+}
+
+// registerResp — пользователь и его коды восстановления (больше нигде не показываются).
+type registerResp struct {
+	model.User
+	RecoveryCodes []string `json:"recoveryCodes"`
 }
 
 type loginReq struct {
@@ -267,11 +279,13 @@ func (h *Handler) ChangePassword(w http.ResponseWriter, r *http.Request, uid int
 		fail(w, r, err)
 		return
 	}
-	// Все сессии пользователя (на всех устройствах) отзываются в той же транзакции.
+	// Все сессии пользователя (на всех устройствах) отзываются в той же транзакции,
+	// выданные раньше access-токены перестают приниматься, открытые WebSocket закрываются.
 	if err := h.q.ChangePassword(r.Context(), uid, string(hash)); err != nil {
 		fail(w, r, err)
 		return
 	}
+	h.hub.EndSessions(uid)
 	// Это устройство остаётся в аккаунте: ему сразу открывается новая сессия.
 	// Если не получилось — просто стираем cookie, и пользователь войдёт с новым паролем.
 	if err := h.startSession(w, r, uid); err != nil {

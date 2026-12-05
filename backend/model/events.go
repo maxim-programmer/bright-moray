@@ -2,14 +2,16 @@ package model
 
 // Типы событий журнала.
 const (
-	EvUserRegistered = "user.registered"
-	EvUserLogin      = "user.login"
-	EvUserBlocked    = "user.blocked"
-	EvUserUnblocked  = "user.unblocked"
-	EvUserFrozen     = "user.frozen"      // аккаунт заморожен (вручную или автоматически из-за рейтинга)
-	EvUserUnfrozen   = "user.unfrozen"    // заморозка снята (администратором или по истечении срока)
-	EvUserFreezeTerm = "user.freeze_term" // администратор назначил или изменил срок заморозки
-	EvRatingChanged  = "user.rating_changed"
+	EvUserRegistered    = "user.registered"
+	EvUserLogin         = "user.login"
+	EvUserBlocked       = "user.blocked"
+	EvUserUnblocked     = "user.unblocked"
+	EvUserFrozen        = "user.frozen"         // аккаунт заморожен (вручную или автоматически из-за рейтинга)
+	EvUserUnfrozen      = "user.unfrozen"       // заморозка снята (администратором или по истечении срока)
+	EvUserFreezeTerm    = "user.freeze_term"    // администратор назначил или изменил срок заморозки
+	EvUserPasswordReset = "user.password_reset" // пароль восстановлен по коду, все сессии отозваны
+	EvUserRecoveryCodes = "user.recovery_codes" // выпущен новый набор кодов восстановления
+	EvRatingChanged     = "user.rating_changed"
 
 	EvDealConfirmed = "deal.confirmed" // сторона подтвердила, что сделка состоялась
 	EvDealCompleted = "deal.completed" // сделка состоялась
@@ -67,6 +69,8 @@ var EventLabels = []struct{ Type, Label string }{
 	{EvUserFrozen, "Пользователь заморожен"},
 	{EvUserUnfrozen, "Пользователь разморожен"},
 	{EvUserFreezeTerm, "Срок заморозки изменён"},
+	{EvUserPasswordReset, "Пароль восстановлен по коду"},
+	{EvUserRecoveryCodes, "Выпущены коды восстановления"},
 	{EvRatingChanged, "Изменение рейтинга"},
 	{EvDealConfirmed, "Сторона подтвердила сделку"},
 	{EvDealCompleted, "Сделка состоялась"},

@@ -111,40 +111,68 @@ func (h *Handler) userID(r *http.Request) int64 {
 }
 
 func (h *Handler) accessUserID(r *http.Request) int64 {
-	if c, err := r.Cookie(sessionCookie); err == nil && c.Value != "" {
-		if cl, err := h.jwt.Verify(c.Value); err == nil {
-			return cl.Subject
-		}
-	}
-	if a := r.Header.Get("Authorization"); len(a) > 7 && strings.EqualFold(a[:7], "Bearer ") {
-		if cl, err := h.jwt.Verify(strings.TrimSpace(a[7:])); err == nil {
-			return cl.Subject
-		}
+	if cl, ok := h.accessClaims(r); ok {
+		return cl.Subject
 	}
 	return 0
 }
 
+// accessClaims — проверенный access-токен запроса: из cookie, а если там его нет или он негоден — из Authorization.
+func (h *Handler) accessClaims(r *http.Request) (auth.Claims, bool) {
+	if c, err := r.Cookie(sessionCookie); err == nil && c.Value != "" {
+		if cl, err := h.jwt.Verify(c.Value); err == nil {
+			return cl, true
+		}
+	}
+	if a := r.Header.Get("Authorization"); len(a) > 7 && strings.EqualFold(a[:7], "Bearer ") {
+		if cl, err := h.jwt.Verify(strings.TrimSpace(a[7:])); err == nil {
+			return cl, true
+		}
+	}
+	return auth.Claims{}, false
+}
+
+// session проверяет access-токен и сверяет пользователя с БД. Access-токен живёт до 15 минут и не знает ни
+// о блокировке, ни об отзыве сессий: заблокированного отсекаем (403), а токен, выпущенный до смены или
+// восстановления пароля и «выйти везде», не принимаем (401 — клиент попробует refresh, но и он уже отозван).
+// Удалённый пользователь проходит с found = false — что с ним делать, решает вызывающий.
+// ok = false — ответ уже записан.
+func (h *Handler) session(w http.ResponseWriter, r *http.Request) (uid int64, acc db.Access, found, ok bool) {
+	cl, valid := h.accessClaims(r)
+	if valid {
+		uid = cl.Subject
+	}
+	logging.SetUser(r.Context(), uid)
+	if uid == 0 {
+		writeError(w, http.StatusUnauthorized, "unauthorized", "Войдите в аккаунт")
+		return 0, acc, false, false
+	}
+	if h.q == nil {
+		return uid, acc, true, true
+	}
+	acc, err := h.q.UserAccess(r.Context(), uid)
+	switch {
+	case errors.Is(err, db.ErrNotFound):
+		return uid, acc, false, true
+	case err != nil:
+		fail(w, r, err)
+		return 0, acc, false, false
+	case acc.Blocked:
+		h.clearAuthCookies(w)
+		writeError(w, http.StatusForbidden, "account_blocked", h.blockedMessage(r.Context(), uid))
+		return 0, acc, true, false
+	case acc.Stale(cl.IssuedAt):
+		writeError(w, http.StatusUnauthorized, "unauthorized", "Сессия завершена: пароль изменён или выполнен выход на всех устройствах. Войдите снова")
+		return 0, acc, true, false
+	}
+	return uid, acc, true, true
+}
+
 func (h *Handler) authed(fn func(w http.ResponseWriter, r *http.Request, uid int64)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		uid := h.userID(r)
-		if uid == 0 {
-			writeError(w, http.StatusUnauthorized, "unauthorized", "Войдите в аккаунт")
+		uid, _, _, ok := h.session(w, r)
+		if !ok {
 			return
-		}
-		// Access-токен живёт до 15 минут и о блокировке не знает: заблокированного пользователя
-		// отсекаем по БД. Удалённого пользователя здесь не трогаем — это дело самих обработчиков.
-		if h.q != nil {
-			_, blocked, err := h.q.UserAccess(r.Context(), uid)
-			switch {
-			case errors.Is(err, db.ErrNotFound):
-			case err != nil:
-				fail(w, r, err)
-				return
-			case blocked:
-				h.clearAuthCookies(w)
-				writeError(w, http.StatusForbidden, "account_blocked", h.blockedMessage(r.Context(), uid))
-				return
-			}
 		}
 		fn(w, r, uid)
 	}
@@ -239,6 +267,7 @@ func (h *Handler) LogoutAll(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, err)
 		return
 	}
+	h.hub.EndSessions(uid)
 	h.clearAuthCookies(w)
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }

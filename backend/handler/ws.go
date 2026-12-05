@@ -1,6 +1,9 @@
 package handler
 
-import "net/http"
+import (
+	"auction/logging"
+	"net/http"
+)
 
 // WS — WebSocket-эндпоинт реалтайма (GET /api/ws, протокол описан в docs/API.md).
 // Сессия берётся из cookie при рукопожатии; без неё можно только следить за лотами.
@@ -8,11 +11,14 @@ import "net/http"
 // нужен лишь не-браузерным клиентам.
 //
 // Заблокированный пользователь подключается как аноним: по сокету идут личные сообщения чата,
-// и пока действует access-токен, они не должны доставляться тому, кого забанили.
+// и пока действует access-токен, они не должны доставляться тому, кого забанили. Так же — с токеном,
+// выпущенным до отзыва сессий (смена или восстановление пароля, «выйти везде»).
 func (h *Handler) WS(w http.ResponseWriter, r *http.Request) {
-	uid := h.userID(r)
-	if uid > 0 {
-		if _, blocked, err := h.q.UserAccess(r.Context(), uid); err != nil || blocked {
+	var uid int64
+	if cl, ok := h.accessClaims(r); ok {
+		uid = cl.Subject
+		logging.SetUser(r.Context(), uid)
+		if acc, err := h.q.UserAccess(r.Context(), uid); err != nil || acc.Blocked || acc.Stale(cl.IssuedAt) {
 			uid = 0
 		}
 	}

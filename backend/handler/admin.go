@@ -5,7 +5,6 @@ import (
 	"auction/logging"
 	"auction/model"
 	"context"
-	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -39,25 +38,15 @@ func setupAdminRoutes(mux *http.ServeMux, h *Handler) {
 // поэтому снятие роли и блокировка действуют сразу, а не после истечения access-токена.
 func (h *Handler) adminOnly(fn func(w http.ResponseWriter, r *http.Request, adminID int64)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		uid := h.userID(r)
-		if uid == 0 {
-			writeError(w, http.StatusUnauthorized, "unauthorized", "Войдите в аккаунт")
-			return
-		}
-		role, blocked, err := h.q.UserAccess(r.Context(), uid)
+		uid, acc, found, ok := h.session(w, r)
 		switch {
-		case errors.Is(err, db.ErrNotFound):
+		case !ok:
+			return
+		case !found:
 			h.clearAuthCookies(w)
 			writeError(w, http.StatusUnauthorized, "unauthorized", "Войдите в аккаунт")
 			return
-		case err != nil:
-			fail(w, r, err)
-			return
-		case blocked:
-			h.clearAuthCookies(w)
-			writeError(w, http.StatusForbidden, "account_blocked", h.blockedMessage(r.Context(), uid))
-			return
-		case role != model.RoleAdmin:
+		case acc.Role != model.RoleAdmin:
 			writeError(w, http.StatusForbidden, "forbidden", "Недостаточно прав")
 			return
 		}

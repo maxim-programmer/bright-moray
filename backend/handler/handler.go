@@ -38,6 +38,11 @@ type Handler struct {
 	chatSearchRate *limiter
 	chatOpenRate   *limiter
 	chatReportRate *limiter
+
+	// восстановление доступа: попытки по IP и по никнейму, перевыпуск кодов — по пользователю
+	recoverRate       *limiter
+	recoverUserRate   *limiter
+	recoveryCodesRate *limiter
 }
 
 // Option настраивает Handler.
@@ -75,6 +80,10 @@ func New(q *db.Queries, cfg config.Config, opts ...Option) *Handler {
 		chatSearchRate: newLimiter(60, time.Minute),
 		chatOpenRate:   newLimiter(30, time.Hour),
 		chatReportRate: newLimiter(10, time.Hour),
+
+		recoverRate:       newLimiter(10, 15*time.Minute),
+		recoverUserRate:   newLimiter(5, time.Hour),
+		recoveryCodesRate: newLimiter(5, time.Hour),
 	}
 	for _, o := range opts {
 		o(h)
@@ -230,6 +239,7 @@ func SetupRoutes(mux *http.ServeMux, h *Handler) {
 	mux.HandleFunc("POST /api/auth/refresh", h.Refresh)
 	mux.HandleFunc("POST /api/auth/logout", h.Logout)
 	mux.HandleFunc("POST /api/auth/logout-all", h.LogoutAll)
+	mux.HandleFunc("POST /api/auth/recover", h.Recover)
 	mux.HandleFunc("GET /api/auth/me", h.authed(h.Me))
 
 	mux.HandleFunc("PUT /api/me/profile", h.authed(h.UpdateProfile))
@@ -237,6 +247,8 @@ func SetupRoutes(mux *http.ServeMux, h *Handler) {
 	mux.HandleFunc("PUT /api/me/password", h.authed(h.ChangePassword))
 	mux.HandleFunc("GET /api/me/stats", h.authed(h.MyStats))
 	mux.HandleFunc("GET /api/me/rating", h.authed(h.MyRating))
+	mux.HandleFunc("GET /api/me/recovery-codes", h.authed(h.RecoveryStatus))
+	mux.HandleFunc("POST /api/me/recovery-codes", h.authed(h.RegenerateRecoveryCodes))
 	mux.HandleFunc("GET /api/me/lots", h.authed(h.MyLots))
 	mux.HandleFunc("GET /api/me/bids", h.authed(h.MyBidLots))
 

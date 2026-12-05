@@ -231,8 +231,8 @@ func (q *Queries) GetLot(ctx context.Context, viewer, id int64) (model.Lot, erro
 	}
 	admin := false
 	if viewer > 0 && viewer != l.AuthorID && (!isPublic(l) || l.ModerationReason != "") {
-		if role, _, err := q.UserAccess(ctx, viewer); err == nil {
-			admin = role == model.RoleAdmin
+		if acc, err := q.UserAccess(ctx, viewer); err == nil {
+			admin = acc.Role == model.RoleAdmin
 		}
 	}
 	if !isPublic(l) && viewer != l.AuthorID && !admin {

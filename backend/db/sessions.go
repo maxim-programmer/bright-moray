@@ -153,9 +153,11 @@ func (q *Queries) RevokeSessionByRefreshHash(ctx context.Context, tokenHash []by
 
 // RevokeUserSessions отзывает все сессии пользователя и возвращает число отозванных токенов.
 func (q *Queries) RevokeUserSessions(ctx context.Context, userID int64, reason string) (int64, error) {
+	// вместе с refresh-токенами гасим и уже выданные access-токены (tokens_valid_after)
 	res, err := q.db.ExecContext(ctx, `
+		WITH cut AS (UPDATE users SET tokens_valid_after = $3 WHERE id = $1)
 		UPDATE refresh_tokens SET revoked_at = clock_timestamp(), revoked_reason = $2
-		WHERE user_id = $1 AND revoked_at IS NULL`, userID, reason)
+		WHERE user_id = $1 AND revoked_at IS NULL`, userID, reason, TokensCutoff())
 	if err != nil {
 		return 0, err
 	}

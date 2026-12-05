@@ -11,11 +11,16 @@ import (
 	"time"
 )
 
-// UserAccess возвращает роль пользователя и признак блокировки (ErrNotFound — пользователя нет).
-func (q *Queries) UserAccess(ctx context.Context, id int64) (role string, blocked bool, err error) {
-	err = q.db.QueryRowContext(ctx,
-		`SELECT role, blocked_at IS NOT NULL FROM users WHERE id = $1`, id).Scan(&role, &blocked)
-	return role, blocked, mapErr(err)
+// UserAccess возвращает роль, признак блокировки и момент последнего отзыва сессий (ErrNotFound — пользователя нет).
+func (q *Queries) UserAccess(ctx context.Context, id int64) (Access, error) {
+	var a Access
+	var after sql.NullTime
+	err := q.db.QueryRowContext(ctx,
+		`SELECT role, blocked_at IS NOT NULL, tokens_valid_after FROM users WHERE id = $1`, id).Scan(&a.Role, &a.Blocked, &after)
+	if after.Valid {
+		a.ValidAfter = after.Time
+	}
+	return a, mapErr(err)
 }
 
 // BlockedReason возвращает причину блокировки; пустая строка — причина не указана
