@@ -1,6 +1,7 @@
 <script setup>
 import AppHeader from './components/AppHeader.vue'
 import ChatWidget from './components/chat/ChatWidget.vue'
+import NotificationToasts from './components/notifications/NotificationToasts.vue'
 import { state } from './store'
 </script>
 
@@ -13,4 +14,5 @@ import { state } from './store'
   </main>
   <!-- плавающая кнопка чата: видна только вошедшему пользователю -->
   <ChatWidget />
+  <NotificationToasts v-if="state.user" />
 </template>

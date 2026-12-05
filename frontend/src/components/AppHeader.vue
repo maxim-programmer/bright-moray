@@ -1,5 +1,6 @@
 <script setup>
 import { state } from '../store'
+import NotificationBell from './notifications/NotificationBell.vue'
 </script>
 
 <template>
@@ -20,6 +21,7 @@ import { state } from '../store'
         </router-link>
       </nav>
       <div class="nav-auth">
+        <NotificationBell v-if="state.user" />
         <router-link v-if="state.user && state.user.role === 'admin'" to="/admin" class="button small outline-white admin-button">
           Панель администратора
         </router-link>

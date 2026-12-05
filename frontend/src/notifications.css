@@ -1,0 +1,315 @@
+/* ================= Уведомления: колокольчик, панель, всплывающие подсказки ================= */
+
+.notif {
+  position: relative;
+}
+
+.notif-bell {
+  position: relative;
+  width: 42px;
+  height: 42px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--white);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s;
+}
+
+.notif-bell:hover,
+.notif-bell[aria-expanded='true'] {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.notif-bell:focus-visible {
+  outline: 3px solid var(--soft);
+  outline-offset: 2px;
+}
+
+.notif-badge {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 10px;
+  background: var(--danger);
+  color: var(--white);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+  box-shadow: 0 0 0 2px var(--main);
+}
+
+.notif-panel {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  width: 380px;
+  max-width: calc(100vw - 24px);
+  background: var(--white);
+  color: var(--black);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-hover);
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.notif-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.notif-head-action {
+  font-size: 14px;
+}
+
+.notif-list {
+  max-height: min(440px, 60vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.notif-empty {
+  padding: 22px 16px;
+  text-align: center;
+  font-size: 14px;
+}
+
+.notif-empty.error-text {
+  color: var(--error);
+}
+
+.notif-more {
+  display: block;
+  width: 100%;
+  padding: 12px;
+  border: none;
+  border-top: 1px solid var(--line);
+  background: transparent;
+  color: var(--main);
+  font: inherit;
+  font-weight: 600;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.notif-more:hover {
+  background: var(--page);
+}
+
+.notif-foot {
+  padding: 12px 16px;
+  border-top: 1px solid var(--line);
+  color: var(--main);
+  font-weight: 600;
+  font-size: 14px;
+  text-align: center;
+}
+
+.notif-foot:hover {
+  background: var(--page);
+}
+
+/* одно уведомление */
+
+.notif-item {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  width: 100%;
+  padding: 12px 16px;
+  border: none;
+  border-bottom: 1px solid var(--line);
+  background: var(--white);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.notif-item:last-child {
+  border-bottom: none;
+}
+
+.notif-item:hover {
+  background: var(--page);
+}
+
+.notif-item.unread {
+  background: #f8f5fe;
+}
+
+.notif-item.unread:hover {
+  background: var(--light);
+}
+
+.notif-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: var(--soft);
+}
+
+.notif-item.tone-good .notif-dot {
+  background: var(--good);
+}
+
+.notif-item.tone-bad .notif-dot {
+  background: var(--danger);
+}
+
+.notif-item:not(.unread) .notif-dot {
+  opacity: 0.35;
+}
+
+.notif-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0; /* длинные названия лотов переносятся, а не растягивают панель */
+}
+
+.notif-title {
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.notif-count {
+  margin-left: 4px;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: var(--light);
+  color: var(--main);
+  font-size: 12px;
+}
+
+.notif-body {
+  font-size: 13px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.notif-time {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* всплывающие подсказки — слева внизу, чтобы не перекрывать кнопку чата справа */
+
+.notif-toasts {
+  position: fixed;
+  left: 24px;
+  bottom: 24px;
+  z-index: 95;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 360px;
+  max-width: calc(100vw - 48px);
+  pointer-events: none;
+}
+
+.notif-toast {
+  position: relative;
+  border-radius: var(--radius);
+  overflow: hidden;
+  box-shadow: var(--shadow-hover);
+  pointer-events: auto;
+}
+
+.notif-toast .notif-item {
+  padding-right: 40px;
+  border-bottom: none;
+}
+
+.notif-toast-close {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.notif-toast-close:hover {
+  background: var(--light);
+  color: var(--black);
+}
+
+.notif-toast-enter-active,
+.notif-toast-leave-active {
+  transition: opacity 0.2s, transform 0.2s;
+}
+
+.notif-toast-enter-from,
+.notif-toast-leave-to {
+  opacity: 0;
+  transform: translateY(12px);
+}
+
+/* настройки уведомлений */
+
+.notif-settings {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 8px 20px;
+}
+
+.notif-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.notif-option input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--main);
+  flex: none;
+}
+
+.notif-option.locked {
+  cursor: default;
+  color: var(--muted);
+}
+
+@media (max-width: 560px) {
+  .notif-panel {
+    position: fixed;
+    top: 64px;
+    left: 12px;
+    right: 12px;
+    width: auto;
+    max-width: none;
+  }
+
+  .notif-toasts {
+    left: 12px;
+    right: 12px;
+    bottom: 96px; /* над кнопкой чата */
+    width: auto;
+    max-width: none;
+  }
+}

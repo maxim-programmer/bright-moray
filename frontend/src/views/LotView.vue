@@ -6,6 +6,7 @@ import Gallery from '../components/Gallery.vue'
 import { api } from '../api'
 import { realtime, subscribeLot } from '../realtime'
 import { openContact } from '../chat'
+import { readLotNotifications } from '../notifications'
 import { isLive, canAuthorEdit } from '../status'
 import { formatDuration } from '../auctionParams'
 import {
@@ -172,6 +173,8 @@ async function load() {
   } finally {
     loading.value = false
   }
+  // уведомления по этому лоту («перебили», «продлён») больше не нужны: всё видно на странице
+  readLotNotifications(lot.value.id)
   // подписываемся после первой загрузки: snapshot придёт поверх REST-данных и закроет промежуток
   // лот на модерации в реалтайме «не существует» (сервер ответил бы not_found) — не подписываемся
   if (alive && isLive(lot.value.status)) unsubscribe = subscribeLot(lot.value.id, onLiveMessage)

@@ -31,7 +31,7 @@ let reqSeq = 0
 let anonRetries = 0 // переподключений «вошли, а сокет анонимный» подряд — не больше одного
 
 let chatEnabled = false // пользователь вошёл: держим сокет открытым ради чата
-const chatListeners = new Set() // (message) => void — события chat_* и hello
+const chatListeners = new Set() // (message) => void — события chat_*, уведомления и hello
 const pending = new Map() // reqId → { resolve, reject, timer } для chat_send / chat_read
 
 // Сокет нужен, пока есть подписки на лоты или включён чат
@@ -135,7 +135,8 @@ function connect() {
       return
     }
 
-    if (typeof message.type === 'string' && message.type.startsWith('chat_')) {
+    // события чата и уведомления пользователя (notification, notifications_read) — личные, не по лоту
+    if (typeof message.type === 'string' && (message.type.startsWith('chat_') || message.type.startsWith('notification'))) {
       emitChat(message)
       return
     }

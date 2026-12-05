@@ -204,7 +204,15 @@ export const api = {
   chatRead: (id, upTo) => request('POST', `/api/chat/dialogs/${id}/read`, upTo ? { upTo } : {}), // → { dialogId, readId, dialogUnread, unread }
   blockChatPeer: (id) => request('POST', `/api/chat/dialogs/${id}/block`), // → Dialog
   unblockChatPeer: (id) => request('DELETE', `/api/chat/dialogs/${id}/block`), // → Dialog
-  reportChatDialog: (id, reason) => request('POST', `/api/chat/dialogs/${id}/report`, { reason }) // → { id, status, attached }
+  reportChatDialog: (id, reason) => request('POST', `/api/chat/dialogs/${id}/report`, { reason }), // → { id, status, attached }
+
+  // уведомления
+  notifications: (params) => request('GET', `/api/notifications${qs(params)}`), // limit, offset → { notifications, unread, hasMore }
+  notificationsUnread: () => request('GET', '/api/notifications/unread'), // { unread }
+  readNotification: (id) => request('POST', `/api/notifications/${id}/read`), // { unread }
+  readAllNotifications: (lotId) => request('POST', '/api/notifications/read-all', lotId ? { lotId } : {}), // { unread }
+  notificationSettings: () => request('GET', '/api/notifications/settings'), // { types, disabled }
+  saveNotificationSettings: (disabled) => request('PUT', '/api/notifications/settings', { disabled }) // { types, disabled }
 }
 
 // Админ-панель (/api/admin/*, только роль admin). Списки постраничные: { <ключ>, total, page, pageSize, totalPages }.

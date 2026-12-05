@@ -1,6 +1,7 @@
 <script setup>
 import { ref, reactive, computed } from 'vue'
 import { useRouter } from 'vue-router'
+import NotificationSettings from '../components/notifications/NotificationSettings.vue'
 import {
   state,
   updateProfile,
@@ -145,6 +146,8 @@ async function exit(everywhere) {
         <div v-if="passwordMsg.done" class="success">{{ passwordMsg.done }}</div>
         <button class="button" type="submit" :disabled="passwordMsg.busy">Сменить пароль</button>
       </form>
+
+      <NotificationSettings />
 
       <div class="settings-card danger-zone wide-card">
         <div>

@@ -4,5 +4,6 @@ import router from './router'
 import './style.css'
 import './admin.css'
 import './chat.css'
+import './notifications.css'
 
 createApp(App).use(router).mount('#app')
