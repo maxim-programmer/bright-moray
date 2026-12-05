@@ -51,6 +51,13 @@ h2 {
   font-weight: 700;
 }
 
+/* заголовки с длинным никнеймом или названием без пробелов не вылезают за край */
+h1,
+h2,
+h3 {
+  overflow-wrap: break-word;
+}
+
 h3 {
   margin: 0;
   font-size: 18px;
@@ -1001,8 +1008,13 @@ textarea {
   position: relative;
 }
 
+/* Кадр фиксированной пропорции: при листании фото разной ориентации (и если фото не загрузилось)
+   высота не прыгает и миниатюры с описанием под галереей не сдвигаются. */
 .gallery-main .lot-image {
   width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  max-height: 70vh;
   object-fit: contain;
 }
 
@@ -1238,6 +1250,8 @@ textarea {
 .param b {
   font-size: 16px;
   text-align: right;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .panel {
@@ -1318,6 +1332,11 @@ textarea {
   border-bottom: 1px solid var(--line);
 }
 
+/* длинный никнейм в истории ставок переносится, а не раздвигает таблицу шире экрана */
+.table td a {
+  overflow-wrap: anywhere;
+}
+
 .table th {
   color: var(--muted);
   font-weight: 600;
@@ -1340,6 +1359,11 @@ textarea {
   background: var(--light);
   color: var(--main);
   white-space: nowrap;
+}
+
+/* несколько статусов подряд (например, «Активен» и «Заморожен») */
+.pill + .pill {
+  margin-left: 4px;
 }
 
 .pill.good {
@@ -1367,7 +1391,7 @@ textarea {
 
 .profile-card {
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 20px 24px;
   align-items: center;
   padding: 28px;
@@ -1393,6 +1417,12 @@ textarea {
 .profile-info h1 {
   margin: 0 0 4px;
   font-size: 28px;
+  overflow-wrap: anywhere;
+}
+
+.profile-meta > * {
+  overflow-wrap: anywhere;
+  min-width: 0;
 }
 
 .profile-meta {
@@ -1411,7 +1441,7 @@ textarea {
 .profile-stats {
   grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 12px;
 }
 
@@ -1645,7 +1675,7 @@ textarea {
   }
 
   .hero {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     padding: 28px 22px;
   }
 
@@ -1657,22 +1687,25 @@ textarea {
     grid-template-columns: repeat(3, 1fr);
   }
 
+  /* minmax(0, …): иначе столбец растягивается по самому широкому содержимому (длинный никнейм,
+     таблица, галерея) и страница становится шире экрана */
   .lot-layout,
   .profile-columns,
   .settings-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .profile-card {
-    grid-template-columns: auto 1fr;
+    grid-template-columns: auto minmax(0, 1fr);
   }
 
   .profile-actions {
     grid-column: 1 / -1;
+    flex-wrap: wrap;
   }
 
   .profile-stats {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .catalog-head {
@@ -1711,7 +1744,7 @@ textarea {
   }
 
   .field-row {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .stat {

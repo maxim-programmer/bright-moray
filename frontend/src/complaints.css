@@ -214,7 +214,7 @@
 
 @media (max-width: 600px) {
   .complaint-row {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .complaint-chat li {
