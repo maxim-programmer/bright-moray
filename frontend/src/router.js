@@ -4,6 +4,7 @@ import HomeView from './views/HomeView.vue'
 import CatalogView from './views/CatalogView.vue'
 import LoginView from './views/LoginView.vue'
 import RegisterView from './views/RegisterView.vue'
+import RecoverView from './views/RecoverView.vue'
 import CreateLotView from './views/CreateLotView.vue'
 import EditLotView from './views/EditLotView.vue'
 import LotView from './views/LotView.vue'
@@ -22,6 +23,7 @@ const router = createRouter({
     { path: '/lots/:id/edit', component: EditLotView, meta: { needAuth: true } },
     { path: '/login', component: LoginView, meta: { guestOnly: true } },
     { path: '/register', component: RegisterView, meta: { guestOnly: true } },
+    { path: '/recover', component: RecoverView, meta: { guestOnly: true } },
     { path: '/create', component: CreateLotView, meta: { needAuth: true } },
     { path: '/profile', component: ProfileView, meta: { needAuth: true } },
     // публичный профиль доступен и без входа (GET /api/users/{id})

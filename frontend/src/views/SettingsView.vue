@@ -2,6 +2,7 @@
 import { ref, reactive, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import NotificationSettings from '../components/notifications/NotificationSettings.vue'
+import RecoverySettings from '../components/RecoverySettings.vue'
 import {
   state,
   updateProfile,
@@ -140,12 +141,14 @@ async function exit(everywhere) {
           <input v-model="password.confirm" type="password" autocomplete="new-password" />
         </label>
         <span class="hint">
-          На этом устройстве вы останетесь в аккаунте, а на остальных сессии завершатся
+          На этом устройстве вы останетесь в аккаунте, а на остальных сессии завершатся сразу
         </span>
         <div v-if="passwordMsg.error" class="error">{{ passwordMsg.error }}</div>
         <div v-if="passwordMsg.done" class="success">{{ passwordMsg.done }}</div>
         <button class="button" type="submit" :disabled="passwordMsg.busy">Сменить пароль</button>
       </form>
+
+      <RecoverySettings />
 
       <NotificationSettings />
 

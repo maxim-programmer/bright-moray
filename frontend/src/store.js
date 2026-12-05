@@ -265,8 +265,19 @@ function signedOut() {
   reconnectRealtime()
 }
 
+// Регистрация. Возвращает коды восстановления: сервер показывает их один раз, в этом ответе.
 export async function register(data) {
-  signedIn(await api.register({ ...data, dormId: Number(data.dormId) }))
+  const { recoveryCodes, ...user } = await api.register({ ...data, dormId: Number(data.dormId) })
+  signedIn(user)
+  return recoveryCodes || []
+}
+
+// Новый пароль по коду восстановления. Сервер отзывает все прежние сессии и (обычно) сразу открывает
+// новую на этом устройстве. → { remaining, signedIn }
+export async function recoverAccess(data) {
+  const { remainingCodes, signedIn: ok, ...user } = await api.recover(data)
+  if (ok) signedIn(user)
+  return { remaining: remainingCodes, signedIn: ok }
 }
 
 export async function login(username, password) {

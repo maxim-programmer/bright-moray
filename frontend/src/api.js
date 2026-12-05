@@ -155,12 +155,17 @@ export const api = {
   logout: () => request('POST', '/api/auth/logout'), // текущее устройство
   logoutAll: () => request('POST', '/api/auth/logout-all'), // все устройства
   me: () => request('GET', '/api/auth/me'), // 401, если не вошли
+  // восстановление доступа по одноразовому коду: { username, code, newPassword, confirm }
+  // → { ...User, remainingCodes, signedIn }; все прежние сессии отзываются
+  recover: (data) => request('POST', '/api/auth/recover', data),
 
   // профиль
   updateProfile: (data) => request('PUT', '/api/me/profile', data), // { name, dormId }
   changeUsername: (newUsername) => request('PUT', '/api/me/username', { newUsername }),
   changePassword: (data) => request('PUT', '/api/me/password', data), // { current, newPassword, confirm }; другие устройства сервер разлогинит
   myStats: () => request('GET', '/api/me/stats'),
+  recoveryStatus: () => request('GET', '/api/me/recovery-codes'), // { total, remaining, issuedAt? }
+  regenerateRecoveryCodes: (password) => request('POST', '/api/me/recovery-codes', { password }), // { codes, status }
   myRating: (params) => request('GET', `/api/me/rating${qs(params)}`), // limit, offset → RatingInfo
   confirmDeal: (lotId) => request('POST', `/api/lots/${lotId}/deal/confirm`), // → DealState
   myLots: () => request('GET', '/api/me/lots'),

@@ -1,6 +1,7 @@
 <script setup>
 import { reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import RecoveryCodes from '../components/RecoveryCodes.vue'
 import { state, register, handleApiError } from '../store'
 
 const router = useRouter()
@@ -13,25 +14,34 @@ const form = reactive({
 })
 const error = ref('')
 const busy = ref(false)
+// коды восстановления из ответа на регистрацию: показываем, пока пользователь их не сохранит
+const codes = ref([])
 
 async function submit() {
   if (busy.value) return
   error.value = ''
   busy.value = true
+  let issued = []
   try {
-    await register({ ...form, username: form.username.trim() })
+    issued = await register({ ...form, username: form.username.trim() })
   } catch (e) {
     error.value = handleApiError(e)
     return
   } finally {
     busy.value = false
   }
-  router.push('/')
+  if (issued.length) codes.value = issued
+  else router.push('/')
 }
 </script>
 
 <template>
-  <form class="form narrow" @submit.prevent="submit">
+  <div v-if="codes.length" class="form narrow">
+    <h1>Коды восстановления</h1>
+    <p class="muted">Аккаунт создан. Последний шаг — сохраните коды, по которым можно восстановить доступ без пароля.</p>
+    <RecoveryCodes :codes="codes" :username="state.user ? state.user.username : form.username" confirm done-label="Готово" @done="router.push('/')" />
+  </div>
+  <form v-else class="form narrow" @submit.prevent="submit">
     <h1>Регистрация</h1>
     <label class="field">
       Имя

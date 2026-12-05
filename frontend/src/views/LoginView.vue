@@ -45,6 +45,9 @@ async function submit() {
     <div v-if="error" class="error multiline">{{ error }}</div>
     <button class="button" type="submit" :disabled="busy">Войти</button>
     <div class="muted">
+      <router-link to="/recover">Забыли пароль?</router-link>
+    </div>
+    <div class="muted">
       Нет аккаунта? <router-link to="/register"><b>Зарегистрироваться</b></router-link>
     </div>
   </form>
