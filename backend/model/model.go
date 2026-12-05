@@ -58,11 +58,11 @@ type Subcategory struct {
 }
 
 type Contact struct {
-	Role     string `json:"role"` // «Победитель» или «Продавец»
-	Name     string `json:"name"`
-	UserID   int64  `json:"userId"`             // с ним можно открыть диалог: POST /api/chat/dialogs { userId }
-	DialogID *int64 `json:"dialogId,omitempty"` // диалог уже есть (создаётся автоматически после аукциона)
-	Deal     *DealState `json:"deal,omitempty"`  // сделка по лоту глазами смотрящего
+	Role     string     `json:"role"` // «Победитель» или «Продавец»
+	Name     string     `json:"name"`
+	UserID   int64      `json:"userId"`             // с ним можно открыть диалог: POST /api/chat/dialogs { userId }
+	DialogID *int64     `json:"dialogId,omitempty"` // диалог уже есть (создаётся автоматически после аукциона)
+	Deal     *DealState `json:"deal,omitempty"`     // сделка по лоту глазами смотрящего
 }
 
 // MaxLotImages — сколько фото можно прикрепить к одному лоту.
@@ -95,11 +95,11 @@ type Lot struct {
 	LeaderID       *int64   `json:"leaderId"`
 	MyMaxBid       int      `json:"myMaxBid"` // 0 — если ставок нет или не авторизован
 	// MyComplaintID — моя жалоба по этому лоту (одна на лот): после окончания торгов
-	MyComplaintID *int64 `json:"myComplaintId,omitempty"`
-	CreatedAt      int64    `json:"createdAt"`
-	EndsAt         int64    `json:"endsAt"`
-	Status         string   `json:"status"` // pending | approved | rejected | active | finished | cancelled (active — уже с учётом ends_at)
-	Contact        *Contact `json:"contact,omitempty"`
+	MyComplaintID *int64   `json:"myComplaintId,omitempty"`
+	CreatedAt     int64    `json:"createdAt"`
+	EndsAt        int64    `json:"endsAt"`
+	Status        string   `json:"status"` // pending | approved | rejected | active | finished | cancelled (active — уже с учётом ends_at)
+	Contact       *Contact `json:"contact,omitempty"`
 	// Все фото по порядку (первое — главное). Есть только в ответах по одному лоту, в списках — нет.
 	Images []LotImage `json:"images,omitempty"`
 
