@@ -593,6 +593,9 @@ func (q *Queries) ResolveDispute(ctx context.Context, adminID, lotID int64, acti
 		} else if ok {
 			d["newWinnerId"], d["newFinalPrice"] = nw, np
 		}
+		if err := syncDealBuyer(ctx, tx, lotID, l.Author); err != nil {
+			return res, err
+		}
 		err = insertEvent(ctx, tx, EventInput{
 			Type: model.EvBidRemoved, UserID: bidUser, ActorID: adminID, LotID: lotID, ByAdmin: true, Details: d,
 		})
@@ -604,6 +607,9 @@ func (q *Queries) ResolveDispute(ctx context.Context, adminID, lotID int64, acti
 			return res, mapErr(err)
 		}
 		res.Annulled = true
+		if err := cancelDeal(ctx, tx, lotID); err != nil {
+			return res, err
+		}
 		err = insertEvent(ctx, tx, EventInput{
 			Type: model.EvAuctionAnnulled, UserID: l.Author, ActorID: adminID, LotID: lotID, ByAdmin: true, Details: base,
 		})
@@ -718,6 +724,9 @@ func afterFinish(ctx context.Context, tx *sql.Tx, lotID, author, winner int64, t
 	var out Outcome
 	notes := []NewNotification{}
 	if winner > 0 {
+		if err := createDeal(ctx, tx, lotID, author, winner, price); err != nil {
+			return out, err
+		}
 		chat, err := createAuctionChat(ctx, tx, lotID, author, winner, title, price)
 		if err != nil {
 			return out, err

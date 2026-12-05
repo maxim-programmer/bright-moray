@@ -331,7 +331,7 @@ func (q *Queries) OpenChatDialog(ctx context.Context, uid, peerID int64) (model.
 
 	var frozen bool
 	if err := q.db.QueryRowContext(ctx,
-		`SELECT frozen_at IS NOT NULL FROM users WHERE id = $1`, uid).Scan(&frozen); err != nil {
+		`SELECT `+frozenNowSQL+` FROM users u WHERE id = $1`, uid).Scan(&frozen); err != nil {
 		return model.ChatDialog{}, mapErr(err)
 	}
 	if frozen {
@@ -397,11 +397,12 @@ func (q *Queries) SendChatMessage(ctx context.Context, senderID, dialogID int64,
 		return out, ErrNotFound
 	}
 
-	var blockedAt, frozenAt sql.NullTime
+	var blockedAt sql.NullTime
+	var frozen bool
 	var blockedReason, frozenReason string
 	if err := tx.QueryRowContext(ctx, `
-		SELECT blocked_at, COALESCE(blocked_reason, ''), frozen_at, COALESCE(frozen_reason, '')
-		FROM users WHERE id = $1`, senderID).Scan(&blockedAt, &blockedReason, &frozenAt, &frozenReason); err != nil {
+		SELECT blocked_at, COALESCE(blocked_reason, ''), `+frozenNowSQL+`, COALESCE(frozen_reason, '')
+		FROM users u WHERE id = $1`, senderID).Scan(&blockedAt, &blockedReason, &frozen, &frozenReason); err != nil {
 		return out, mapErr(err)
 	}
 	var peerBanned bool
@@ -411,7 +412,7 @@ func (q *Queries) SendChatMessage(ctx context.Context, senderID, dialogID int64,
 	switch {
 	case blockedAt.Valid:
 		return out, model.Errf(403, "account_blocked", "%s", model.BlockedMessage(blockedReason))
-	case frozenAt.Valid:
+	case frozen:
 		return out, model.Errf(403, "account_frozen", "%s", model.FrozenMessage(frozenReason))
 	case iBlocked:
 		return out, model.Errf(403, "you_blocked_peer", "Вы заблокировали этого пользователя. Разблокируйте его, чтобы писать")

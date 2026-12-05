@@ -279,6 +279,9 @@ func (q *Queries) getLotRaw(ctx context.Context, viewer, id int64) (model.Lot, e
 				if e := q.db.QueryRowContext(ctx, `SELECT id FROM chat_dialogs WHERE user_lo = $1 AND user_hi = $2`, lo, hi).Scan(&dialog); e == nil {
 					c.DialogID = &dialog
 				}
+				if c.Deal, err = dealState(ctx, q.db, id, viewer); err != nil {
+					return l, err
+				}
 				l.Contact = &c
 			}
 		}
@@ -358,19 +361,23 @@ func (q *Queries) CreateLot(ctx context.Context, authorID int64, n NewLot) (mode
 	// Блокировка строки автора (NO KEY UPDATE не мешает внешним ключам и ставкам) сериализует
 	// одновременные создания лота одним пользователем: счётчик «за час» остаётся точным.
 	// Считаем по журналу, а не по таблице lots: удалённые и отклонённые лоты тоже были созданы.
-	var role string
+	var role, frozenReason string
+	var frozen bool
 	var finished, recent int
 	err = tx.QueryRowContext(ctx, `
-		SELECT u.role,
+		SELECT u.role, `+frozenNowSQL+`, COALESCE(u.frozen_reason, ''),
 		       (SELECT COUNT(*) FROM lots
 		         WHERE author_id = u.id AND hidden = false
 		           AND (status = 'finished' OR (status = 'active' AND ends_at <= clock_timestamp()))),
 		       (SELECT COUNT(*) FROM events
 		         WHERE type = $2 AND user_id = u.id AND created_at > clock_timestamp() - interval '1 hour')
 		FROM users u WHERE u.id = $1
-		FOR NO KEY UPDATE OF u`, authorID, model.EvLotCreated).Scan(&role, &finished, &recent)
+		FOR NO KEY UPDATE OF u`, authorID, model.EvLotCreated).Scan(&role, &frozen, &frozenReason, &finished, &recent)
 	if err != nil {
 		return model.Lot{}, mapErr(err)
+	}
+	if frozen {
+		return model.Lot{}, model.Errf(403, "account_frozen", "%s", model.FrozenMessage(frozenReason))
 	}
 	reason, moderate := n.Moderation.decide(role, finished, recent)
 	status := model.StatusActive

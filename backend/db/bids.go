@@ -123,16 +123,20 @@ func (q *Queries) PlaceBid(ctx context.Context, lotID, userID int64, amount int)
 	}
 	// Заблокированный пользователь не может делать ставки, даже если его access-токен ещё жив
 	// или он подключён по WebSocket. Несуществующего пользователя отвергнет внешний ключ ниже.
-	var blocked bool
-	var blockedReason string
+	// Замороженный (вручную или из-за низкого рейтинга) смотрит, но не торгуется.
+	var blocked, frozen bool
+	var blockedReason, frozenReason string
 	switch err := tx.QueryRowContext(ctx,
-		`SELECT blocked_at IS NOT NULL, COALESCE(blocked_reason, '') FROM users WHERE id = $1`, userID).
-		Scan(&blocked, &blockedReason); {
+		`SELECT blocked_at IS NOT NULL, COALESCE(blocked_reason, ''), `+frozenNowSQL+`, COALESCE(frozen_reason, '')
+		 FROM users u WHERE id = $1`, userID).
+		Scan(&blocked, &blockedReason, &frozen, &frozenReason); {
 	case err == sql.ErrNoRows:
 	case err != nil:
 		return res, err
 	case blocked:
 		return res, model.Errf(403, "account_blocked", "%s", model.BlockedMessage(blockedReason))
+	case frozen:
+		return res, model.Errf(403, "account_frozen", "%s", model.FrozenMessage(frozenReason))
 	}
 	if authorID == userID {
 		return res, model.Errf(403, "own_lot", "Нельзя делать ставку на свой лот")
@@ -277,8 +281,8 @@ func formatSeconds(sec int) string {
 	}
 }
 
-// GetUserStats: «выиграно» — завершённые лоты, где пользователь лидер;
-// «продано» — свои завершённые лоты со ставками; рейтинг = выиграно + продано.
+// GetUserStats: «выиграно» — завершённые лоты, где пользователь лидер; «продано» — свои завершённые
+// лоты со ставками; «сделки» — состоявшиеся сделки; рейтинг — текущий (users.rating, см. rating.go).
 func (q *Queries) GetUserStats(ctx context.Context, userID int64) (model.Stats, error) {
 	var s model.Stats
 	const finished = `(l.status = 'finished' OR (l.status = 'active' AND l.ends_at <= now()))`
@@ -289,8 +293,9 @@ func (q *Queries) GetUserStats(ctx context.Context, userID int64) (model.Stats, 
 			AND (SELECT user_id FROM bids WHERE lot_id = l.id ORDER BY amount DESC, id ASC LIMIT 1) = $1),
 		(SELECT COUNT(*) FROM lots l WHERE l.author_id = $1 AND `+finished+`
 			AND EXISTS (SELECT 1 FROM bids WHERE lot_id = l.id)),
-		(SELECT COUNT(*) FROM chat_reports WHERE reported_id = $1 AND status = 'resolved')`, userID).
-		Scan(&s.Created, &s.Participated, &s.Won, &s.Sold, &s.Complaints)
-	s.Rating = s.Won + s.Sold
+		(SELECT COUNT(*) FROM chat_reports WHERE reported_id = $1 AND status = 'resolved'),
+		(SELECT COUNT(*) FROM deals WHERE (seller_id = $1 OR buyer_id = $1) AND status = 'completed'),
+		COALESCE((SELECT rating FROM users WHERE id = $1), 0)`, userID).
+		Scan(&s.Created, &s.Participated, &s.Won, &s.Sold, &s.Complaints, &s.Deals, &s.Rating)
 	return s, err
 }

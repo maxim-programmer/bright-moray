@@ -236,6 +236,7 @@ func SetupRoutes(mux *http.ServeMux, h *Handler) {
 	mux.HandleFunc("PUT /api/me/username", h.authed(h.ChangeUsername))
 	mux.HandleFunc("PUT /api/me/password", h.authed(h.ChangePassword))
 	mux.HandleFunc("GET /api/me/stats", h.authed(h.MyStats))
+	mux.HandleFunc("GET /api/me/rating", h.authed(h.MyRating))
 	mux.HandleFunc("GET /api/me/lots", h.authed(h.MyLots))
 	mux.HandleFunc("GET /api/me/bids", h.authed(h.MyBidLots))
 
@@ -249,6 +250,7 @@ func SetupRoutes(mux *http.ServeMux, h *Handler) {
 	mux.HandleFunc("GET /api/lots/{id}/similar", h.SimilarLots)
 	mux.HandleFunc("GET /api/lots/{id}/bids", h.GetLotBids)
 	mux.HandleFunc("POST /api/lots/{id}/bids", h.authed(h.PlaceBid))
+	mux.HandleFunc("POST /api/lots/{id}/deal/confirm", h.authed(h.ConfirmDeal))
 	mux.HandleFunc("PUT /api/lots/{id}/images", h.authed(h.SetLotImages))
 
 	mux.HandleFunc("POST /api/uploads", h.authed(h.Upload))

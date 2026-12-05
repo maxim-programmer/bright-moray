@@ -78,7 +78,7 @@ func (q *Queries) CLIGrantAdmin(ctx context.Context, username, passwordHash stri
 	default:
 		if _, err := tx.ExecContext(ctx, `
 			UPDATE users SET password = $2, role = 'admin', blocked_at = NULL, blocked_reason = NULL, blocked_by = NULL,
-			                 frozen_at = NULL, frozen_reason = NULL, frozen_by = NULL
+			                 frozen_at = NULL, frozen_reason = NULL, frozen_by = NULL, frozen_until = NULL, frozen_auto = false
 			WHERE id = $1`, id, passwordHash); err != nil {
 			return res, mapErr(err)
 		}

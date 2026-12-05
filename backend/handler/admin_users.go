@@ -18,6 +18,7 @@ func (h *Handler) AdminListUsers(w http.ResponseWriter, r *http.Request, _ int64
 		Q:       strings.TrimSpace(qs.Get("q")),
 		Role:    qs.Get("role"),
 		Blocked: qs.Get("blocked"),
+		Frozen:  qs.Get("frozen"),
 	}
 	switch f.Role {
 	case "", model.RoleUser, model.RoleAdmin:
@@ -29,6 +30,12 @@ func (h *Handler) AdminListUsers(w http.ResponseWriter, r *http.Request, _ int64
 	case "", "true", "false":
 	default:
 		writeError(w, http.StatusBadRequest, "validation", "blocked: true или false")
+		return
+	}
+	switch f.Frozen {
+	case "", "true", "false", "auto":
+	default:
+		writeError(w, http.StatusBadRequest, "validation", "frozen: true, false или auto")
 		return
 	}
 	page, size, offset := adminPaging(r)
@@ -148,14 +155,21 @@ func (h *Handler) AdminBlockUser(w http.ResponseWriter, r *http.Request, adminID
 	h.respondUser(w, r, id)
 }
 
-// AdminFreezeUser замораживает аккаунт: вход и ставки работают, писать в чат нельзя.
+type freezeReq struct {
+	Reason string `json:"reason"`
+	Until  *int64 `json:"until"` // мс Unix; вместе с days не указывается
+	Days   *int   `json:"days"`
+}
+
+// AdminFreezeUser замораживает аккаунт: вход и просмотр работают, ставки, создание лотов и чат — нет.
+// Срок (until или days) необязателен: без него заморозка действует до решения администратора.
 func (h *Handler) AdminFreezeUser(w http.ResponseWriter, r *http.Request, adminID int64) {
 	id, ok := pathID(r)
 	if !ok {
 		writeError(w, http.StatusBadRequest, "validation", "Некорректный id")
 		return
 	}
-	var req reasonReq
+	var req freezeReq
 	if !decodeOptional(w, r, &req) {
 		return
 	}
@@ -163,14 +177,20 @@ func (h *Handler) AdminFreezeUser(w http.ResponseWriter, r *http.Request, adminI
 	if !ok {
 		return
 	}
+	until, ok := freezeUntil(w, req.Until, req.Days)
+	if !ok {
+		return
+	}
 	if id == adminID {
 		writeError(w, http.StatusConflict, "forbidden_target", "Нельзя заморозить самого себя")
 		return
 	}
-	if err := h.q.FreezeUser(r.Context(), adminID, id, reason); err != nil {
+	out, err := h.q.FreezeUser(r.Context(), adminID, id, reason, until)
+	if err != nil {
 		fail(w, r, err)
 		return
 	}
+	h.hub.Dispatch(r.Context(), out)
 	h.respondUser(w, r, id)
 }
 
@@ -180,10 +200,12 @@ func (h *Handler) AdminUnfreezeUser(w http.ResponseWriter, r *http.Request, admi
 		writeError(w, http.StatusBadRequest, "validation", "Некорректный id")
 		return
 	}
-	if err := h.q.UnfreezeUser(r.Context(), adminID, id); err != nil {
+	out, err := h.q.UnfreezeUser(r.Context(), adminID, id)
+	if err != nil {
 		fail(w, r, err)
 		return
 	}
+	h.hub.Dispatch(r.Context(), out)
 	h.respondUser(w, r, id)
 }
 
@@ -221,5 +243,8 @@ func init() {
 		mux.HandleFunc("POST /api/admin/users/{id}/unblock", a(h.AdminUnblockUser))
 		mux.HandleFunc("POST /api/admin/users/{id}/freeze", a(h.AdminFreezeUser))
 		mux.HandleFunc("POST /api/admin/users/{id}/unfreeze", a(h.AdminUnfreezeUser))
+		mux.HandleFunc("PUT /api/admin/users/{id}/freeze-term", a(h.AdminFreezeTerm))
+		mux.HandleFunc("GET /api/admin/users/{id}/rating", a(h.AdminUserRating))
+		mux.HandleFunc("POST /api/admin/users/{id}/rating", a(h.AdminAdjustRating))
 	})
 }

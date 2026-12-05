@@ -196,7 +196,7 @@ func TestChatRestrictions(t *testing.T) {
 		if _, err := q.SendChatMessage(ctx, b.ID, d, "до заморозки"); err != nil {
 			t.Fatal(err)
 		}
-		if err := q.FreezeUser(ctx, admin.ID, a.ID, "жалобы"); err != nil {
+		if _, err := q.FreezeUser(ctx, admin.ID, a.ID, "жалобы", time.Time{}); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := q.SendChatMessage(ctx, a.ID, d, "привет"); apiCode(err) != "account_frozen" {
@@ -212,7 +212,7 @@ func TestChatRestrictions(t *testing.T) {
 		if _, err := q.SendChatMessage(ctx, b.ID, d, "ответ замороженному"); err != nil {
 			t.Fatalf("замороженному писать можно: %v", err)
 		}
-		if err := q.UnfreezeUser(ctx, admin.ID, a.ID); err != nil {
+		if _, err := q.UnfreezeUser(ctx, admin.ID, a.ID); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := q.SendChatMessage(ctx, a.ID, d, "я снова с вами"); err != nil {
@@ -260,7 +260,7 @@ func TestChatRestrictions(t *testing.T) {
 		}
 	})
 	t.Run("администратора заморозить нельзя", func(t *testing.T) {
-		if err := q.FreezeUser(ctx, admin.ID, admin.ID, ""); apiCode(err) != "forbidden_target" {
+		if _, err := q.FreezeUser(ctx, admin.ID, admin.ID, "", time.Time{}); apiCode(err) != "forbidden_target" {
 			t.Fatalf("got %v", err)
 		}
 	})

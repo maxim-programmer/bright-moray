@@ -4,6 +4,7 @@ import (
 	"auction/model"
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -28,7 +29,7 @@ func (q *Queries) BlockedReason(ctx context.Context, id int64) (string, error) {
 
 const adminUserSelect = `SELECT u.id, u.username, u.name, COALESCE(u.dorm_id, 0), u.created_at,
 	u.role, u.blocked_at, COALESCE(u.blocked_reason, ''), u.blocked_by,
-	u.frozen_at, COALESCE(u.frozen_reason, ''), u.frozen_by,
+	u.frozen_at, COALESCE(u.frozen_reason, ''), u.frozen_by, u.frozen_until, u.frozen_auto, u.rating,
 	(SELECT COUNT(*) FROM lots WHERE author_id = u.id),
 	(SELECT COUNT(*) FROM bids WHERE user_id = u.id),
 	(SELECT MAX(e.created_at) FROM events e WHERE e.user_id = u.id OR e.actor_id = u.id)
@@ -37,11 +38,11 @@ const adminUserSelect = `SELECT u.id, u.username, u.name, COALESCE(u.dorm_id, 0)
 func scanAdminUser(row interface{ Scan(...any) error }) (model.AdminUser, error) {
 	var u model.AdminUser
 	var created time.Time
-	var blockedAt, frozenAt, last sql.NullTime
+	var blockedAt, frozenAt, frozenUntil, last sql.NullTime
 	var blockedBy, frozenBy sql.NullInt64
 	err := row.Scan(&u.ID, &u.Username, &u.Name, &u.DormID, &created,
 		&u.Role, &blockedAt, &u.BlockedReason, &blockedBy,
-		&frozenAt, &u.FrozenReason, &frozenBy,
+		&frozenAt, &u.FrozenReason, &frozenBy, &frozenUntil, &u.FrozenAuto, &u.Rating,
 		&u.LotsCount, &u.BidsCount, &last)
 	if err != nil {
 		return u, err
@@ -57,10 +58,17 @@ func scanAdminUser(row interface{ Scan(...any) error }) (model.AdminUser, error)
 		v := blockedBy.Int64
 		u.BlockedBy = &v
 	}
-	u.Frozen = frozenAt.Valid
-	if frozenAt.Valid {
+	// заморозка с вышедшим сроком уже не действует (фоновая задача снимет её в течение минуты)
+	u.Frozen = frozenAt.Valid && (!frozenUntil.Valid || frozenUntil.Time.After(time.Now()))
+	if u.Frozen {
 		v := ms(frozenAt.Time)
 		u.FrozenAt = &v
+		if frozenUntil.Valid {
+			t := ms(frozenUntil.Time)
+			u.FrozenUntil = &t
+		}
+	} else {
+		u.FrozenReason, u.FrozenAuto = "", false
 	}
 	if frozenBy.Valid {
 		v := frozenBy.Int64
@@ -98,6 +106,14 @@ func userWhere(f model.UserFilter) (string, []any) {
 		conds = append(conds, "u.blocked_at IS NOT NULL")
 	case "false":
 		conds = append(conds, "u.blocked_at IS NULL")
+	}
+	switch f.Frozen {
+	case "true":
+		conds = append(conds, frozenNowSQL)
+	case "false":
+		conds = append(conds, "NOT "+frozenNowSQL)
+	case "auto":
+		conds = append(conds, frozenNowSQL+" AND u.frozen_auto")
 	}
 	if len(conds) == 0 {
 		return "", args
@@ -206,70 +222,221 @@ func (q *Queries) UnblockUser(ctx context.Context, adminID, userID int64) error 
 	return tx.Commit()
 }
 
-// FreezeUser замораживает аккаунт: пользователь по-прежнему входит и делает ставки,
-// но не может писать в чат. Администратора заморозить нельзя.
-func (q *Queries) FreezeUser(ctx context.Context, adminID, userID int64, reason string) error {
+// FreezeUser замораживает аккаунт: пользователь входит и смотрит, но не делает ставок, не создаёт
+// лотов и не пишет в чат. until — когда заморозка снимется сама (нулевое — бессрочно, до решения
+// администратора). Администратора заморозить нельзя. Пользователь получает уведомление.
+func (q *Queries) FreezeUser(ctx context.Context, adminID, userID int64, reason string, until time.Time) (Outcome, error) {
+	var out Outcome
 	tx, err := q.db.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return out, err
 	}
 	defer tx.Rollback()
 
 	var role string
 	var frozen bool
 	err = tx.QueryRowContext(ctx,
-		`SELECT role, frozen_at IS NOT NULL FROM users WHERE id = $1 FOR UPDATE`, userID).Scan(&role, &frozen)
+		`SELECT role, `+frozenNowSQL+` FROM users u WHERE id = $1 FOR UPDATE`, userID).Scan(&role, &frozen)
 	if err != nil {
-		return mapErr(err)
+		return out, mapErr(err)
 	}
 	switch {
 	case role == model.RoleAdmin:
-		return model.Errf(409, "forbidden_target", "Администратора заморозить нельзя")
+		return out, model.Errf(409, "forbidden_target", "Администратора заморозить нельзя")
 	case frozen:
-		return model.Errf(409, "already_frozen", "Пользователь уже заморожен")
+		return out, model.Errf(409, "already_frozen", "Пользователь уже заморожен")
 	}
-	r := sql.NullString{String: reason, Valid: reason != ""}
-	if _, err := tx.ExecContext(ctx,
-		`UPDATE users SET frozen_at = now(), frozen_reason = $2, frozen_by = $3 WHERE id = $1`,
-		userID, r, adminID); err != nil {
-		return mapErr(err)
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE users SET frozen_at = clock_timestamp(), frozen_reason = $2, frozen_by = $3, frozen_until = $4, frozen_auto = false
+		WHERE id = $1`, userID, reasonArg(reason), adminID, nullTime(until)); err != nil {
+		return out, mapErr(err)
+	}
+	d := map[string]any{"reason": reason}
+	if !until.IsZero() {
+		d["until"] = ms(until)
 	}
 	if err := insertEvent(ctx, tx, EventInput{
-		Type: model.EvUserFrozen, UserID: userID, ActorID: adminID, ByAdmin: true,
-		Details: map[string]any{"reason": reason},
+		Type: model.EvUserFrozen, UserID: userID, ActorID: adminID, ByAdmin: true, Details: d,
 	}); err != nil {
-		return err
+		return out, err
 	}
-	return tx.Commit()
+	note, err := notify(ctx, tx, NewNotification{
+		UserID: userID, Type: model.NoteAccountFrozen, Title: "Аккаунт заморожен",
+		Body: freezeBody(reason, until),
+	})
+	if err != nil {
+		return out, err
+	}
+	out.addNote(note)
+	return out, tx.Commit()
+}
+
+// freezeBody — текст уведомления о заморозке. Дата — в UTC+3 (сервис работает в одном городе);
+// точное время клиент видит в профиле.
+func freezeBody(reason string, until time.Time) string {
+	b := "Ставки, создание лотов и сообщения в чате недоступны"
+	if until.IsZero() {
+		b += " до решения администратора."
+	} else {
+		b += " до " + until.In(time.FixedZone("MSK", 3*3600)).Format("02.01.2006 15:04") + " (МСК)."
+	}
+	if reason != "" {
+		b += " Причина: " + reason
+	}
+	return b
+}
+
+func nullTime(t time.Time) sql.NullTime {
+	return sql.NullTime{Time: t, Valid: !t.IsZero()}
+}
+
+// SetFreezeTerm назначает (или меняет) срок заморозки: until — когда она снимется сама,
+// нулевое — бессрочно. Так администратор решает судьбу автоматически замороженных.
+func (q *Queries) SetFreezeTerm(ctx context.Context, adminID, userID int64, until time.Time) (Outcome, error) {
+	var out Outcome
+	tx, err := q.db.BeginTx(ctx, nil)
+	if err != nil {
+		return out, err
+	}
+	defer tx.Rollback()
+
+	var frozen bool
+	var reason string
+	err = tx.QueryRowContext(ctx,
+		`SELECT `+frozenNowSQL+`, COALESCE(frozen_reason, '') FROM users u WHERE id = $1 FOR UPDATE`, userID).Scan(&frozen, &reason)
+	if err != nil {
+		return out, mapErr(err)
+	}
+	if !frozen {
+		return out, model.Errf(409, "not_frozen", "Пользователь не заморожен")
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE users SET frozen_until = $2 WHERE id = $1`, userID, nullTime(until)); err != nil {
+		return out, mapErr(err)
+	}
+	d := map[string]any{"until": nil}
+	if !until.IsZero() {
+		d["until"] = ms(until)
+	}
+	if err := insertEvent(ctx, tx, EventInput{
+		Type: model.EvUserFreezeTerm, UserID: userID, ActorID: adminID, ByAdmin: true, Details: d,
+	}); err != nil {
+		return out, err
+	}
+	note, err := notify(ctx, tx, NewNotification{
+		UserID: userID, Type: model.NoteAccountFrozen, Title: "Срок заморозки назначен",
+		Body: freezeBody(reason, until),
+	})
+	if err != nil {
+		return out, err
+	}
+	out.addNote(note)
+	return out, tx.Commit()
+}
+
+// unfreeze снимает заморозку внутри транзакции: adminID = 0 — срок истёк.
+func unfreeze(ctx context.Context, tx *sql.Tx, adminID, userID int64) (Outcome, error) {
+	var out Outcome
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE users SET frozen_at = NULL, frozen_reason = NULL, frozen_by = NULL, frozen_until = NULL, frozen_auto = false
+		WHERE id = $1`, userID); err != nil {
+		return out, mapErr(err)
+	}
+	ev := EventInput{Type: model.EvUserUnfrozen, UserID: userID, ActorID: adminID, ByAdmin: adminID > 0}
+	body := "Заморозку снял администратор. Ставки, создание лотов и чат снова доступны."
+	if adminID == 0 {
+		ev.Details = map[string]any{"expired": true}
+		body = "Срок заморозки истёк. Ставки, создание лотов и чат снова доступны."
+	}
+	if err := insertEvent(ctx, tx, ev); err != nil {
+		return out, err
+	}
+	note, err := notify(ctx, tx, NewNotification{
+		UserID: userID, Type: model.NoteAccountUnfrozen, Title: "Заморозка снята", Body: body,
+	})
+	if err != nil {
+		return out, err
+	}
+	out.addNote(note)
+	return out, nil
 }
 
 // UnfreezeUser снимает заморозку.
-func (q *Queries) UnfreezeUser(ctx context.Context, adminID, userID int64) error {
+func (q *Queries) UnfreezeUser(ctx context.Context, adminID, userID int64) (Outcome, error) {
 	tx, err := q.db.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return Outcome{}, err
 	}
 	defer tx.Rollback()
 
 	var frozen bool
 	err = tx.QueryRowContext(ctx,
-		`SELECT frozen_at IS NOT NULL FROM users WHERE id = $1 FOR UPDATE`, userID).Scan(&frozen)
+		`SELECT `+frozenNowSQL+` FROM users u WHERE id = $1 FOR UPDATE`, userID).Scan(&frozen)
 	if err != nil {
-		return mapErr(err)
+		return Outcome{}, mapErr(err)
 	}
 	if !frozen {
-		return model.Errf(409, "not_frozen", "Пользователь не заморожен")
+		return Outcome{}, model.Errf(409, "not_frozen", "Пользователь не заморожен")
 	}
-	if _, err := tx.ExecContext(ctx,
-		`UPDATE users SET frozen_at = NULL, frozen_reason = NULL, frozen_by = NULL WHERE id = $1`, userID); err != nil {
-		return mapErr(err)
+	out, err := unfreeze(ctx, tx, adminID, userID)
+	if err != nil {
+		return Outcome{}, err
 	}
-	if err := insertEvent(ctx, tx, EventInput{
-		Type: model.EvUserUnfrozen, UserID: userID, ActorID: adminID, ByAdmin: true,
-	}); err != nil {
-		return err
+	return out, tx.Commit()
+}
+
+// UnfreezeExpired снимает заморозки с вышедшим сроком. При ошибке возвращает то, что успело сняться.
+func (q *Queries) UnfreezeExpired(ctx context.Context) (Outcome, error) {
+	var out Outcome
+	rows, err := q.db.QueryContext(ctx,
+		`SELECT id FROM users WHERE frozen_at IS NOT NULL AND frozen_until <= clock_timestamp() ORDER BY id LIMIT 500`)
+	if err != nil {
+		return out, err
 	}
-	return tx.Commit()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return out, err
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return out, err
+	}
+	for _, id := range ids {
+		o, err := q.unfreezeIfExpired(ctx, id)
+		if err != nil {
+			return out, err
+		}
+		out.Merge(o)
+	}
+	return out, nil
+}
+
+func (q *Queries) unfreezeIfExpired(ctx context.Context, id int64) (Outcome, error) {
+	tx, err := q.db.BeginTx(ctx, nil)
+	if err != nil {
+		return Outcome{}, err
+	}
+	defer tx.Rollback()
+	var expired bool
+	// перепроверяем под блокировкой: администратор мог продлить срок
+	err = tx.QueryRowContext(ctx, `
+		SELECT COALESCE(frozen_at IS NOT NULL AND frozen_until <= clock_timestamp(), false)
+		FROM users WHERE id = $1 FOR UPDATE`, id).Scan(&expired)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && !expired) {
+		return Outcome{}, nil // пользователь удалён или срок продлён
+	}
+	if err != nil {
+		return Outcome{}, err
+	}
+	out, err := unfreeze(ctx, tx, 0, id)
+	if err != nil {
+		return Outcome{}, err
+	}
+	return out, tx.Commit()
 }
 
 // UserBids — история ставок пользователя (новые сверху) и общее число ставок.
