@@ -4,6 +4,7 @@ import (
 	"auction/model"
 	"context"
 	"database/sql"
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -92,6 +93,9 @@ type PlacedBid struct {
 	Extended bool          // сработал антиснайп: конец аукциона перенесён
 	EndsAt   time.Time     // конец аукциона после ставки
 	Left     time.Duration // сколько осталось до конца после ставки (по часам БД)
+	// Notes — уведомления, созданные вместе со ставкой: «вашу ставку перебили» прежнему лидеру
+	// и «аукцион продлён» остальным участникам. Рассылаются после коммита.
+	Notes []model.Notification
 }
 
 // PlaceBid проверяет все правила аукциона и пишет ставку в одной транзакции
@@ -107,13 +111,13 @@ func (q *Queries) PlaceBid(ctx context.Context, lotID, userID int64, amount int)
 	defer tx.Rollback()
 
 	var authorID int64
-	var status string
+	var status, title string
 	var endsAt, dbNow time.Time
 	var startPrice, step, windowSec, extendSec int
 	err = tx.QueryRowContext(ctx,
-		`SELECT author_id, status, ends_at, clock_timestamp(), start_price, step, anti_snipe_window_sec, anti_snipe_extend_sec
+		`SELECT author_id, status, title, ends_at, clock_timestamp(), start_price, step, anti_snipe_window_sec, anti_snipe_extend_sec
 		 FROM lots WHERE id = $1 FOR UPDATE`, lotID).
-		Scan(&authorID, &status, &endsAt, &dbNow, &startPrice, &step, &windowSec, &extendSec)
+		Scan(&authorID, &status, &title, &endsAt, &dbNow, &startPrice, &step, &windowSec, &extendSec)
 	if err != nil {
 		return res, mapErr(err)
 	}
@@ -193,6 +197,9 @@ func (q *Queries) PlaceBid(ctx context.Context, lotID, userID int64, amount int)
 	}); err != nil {
 		return res, err
 	}
+	if res.Notes, err = bidNotes(ctx, tx, lotID, userID, topUser, title, amount, res.Extended, extendSec); err != nil {
+		return res, err
+	}
 
 	if err := tx.Commit(); err != nil {
 		return res, err
@@ -200,6 +207,74 @@ func (q *Queries) PlaceBid(ctx context.Context, lotID, userID int64, amount int)
 	res.Bid.LotID, res.Bid.UserID, res.Bid.Amount, res.Bid.CreatedAt = lotID, userID, amount, ms(created)
 	res.EndsAt, res.Left = endsAt, left
 	return res, nil
+}
+
+// bidNotes создаёт уведомления по новой ставке: прежнему лидеру (prevLeader, 0 — ставок не было) —
+// «вашу ставку перебили», а при срабатывании антиснайпа остальным участникам — «аукцион продлён».
+// Серия событий по одному лоту группируется в одно непрочитанное уведомление (group_key).
+func bidNotes(ctx context.Context, tx *sql.Tx, lotID, bidder, prevLeader int64, title string, amount int,
+	extended bool, extendSec int) ([]model.Notification, error) {
+	var notes []model.Notification
+	add := func(n NewNotification) error {
+		note, err := notify(ctx, tx, n)
+		if note != nil {
+			notes = append(notes, *note)
+		}
+		return err
+	}
+	if prevLeader > 0 && prevLeader != bidder {
+		body := fmt.Sprintf("«%s»: новая ставка %s. Сделайте ставку выше, чтобы снова лидировать.", title, formatRub(amount))
+		if extended {
+			body += " Аукцион продлён."
+		}
+		if err := add(NewNotification{UserID: prevLeader, Type: model.NoteOutbid, Title: "Вашу ставку перебили",
+			Body: body, LotID: lotID, GroupKey: "outbid:" + strconv.FormatInt(lotID, 10)}); err != nil {
+			return notes, err
+		}
+	}
+	if !extended {
+		return notes, nil
+	}
+	// остальные участники (прежний лидер уже узнал о продлении из «вас перебили»)
+	rows, err := tx.QueryContext(ctx,
+		`SELECT DISTINCT user_id FROM bids WHERE lot_id = $1 AND user_id <> $2 AND user_id <> $3`, lotID, bidder, prevLeader)
+	if err != nil {
+		return notes, err
+	}
+	var users []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return notes, err
+		}
+		users = append(users, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return notes, err
+	}
+	body := fmt.Sprintf("«%s»: поздняя ставка %s продлила аукцион на %s.", title, formatRub(amount), formatSeconds(extendSec))
+	for _, uid := range users {
+		if err := add(NewNotification{UserID: uid, Type: model.NoteExtended, Title: "Аукцион продлён",
+			Body: body, LotID: lotID, GroupKey: "extended:" + strconv.FormatInt(lotID, 10)}); err != nil {
+			return notes, err
+		}
+	}
+	return notes, nil
+}
+
+// formatSeconds: 90 -> «1 мин 30 сек», 120 -> «2 мин», 45 -> «45 сек».
+func formatSeconds(sec int) string {
+	m, s := sec/60, sec%60
+	switch {
+	case m == 0:
+		return fmt.Sprintf("%d сек", s)
+	case s == 0:
+		return fmt.Sprintf("%d мин", m)
+	default:
+		return fmt.Sprintf("%d мин %d сек", m, s)
+	}
 }
 
 // GetUserStats: «выиграно» — завершённые лоты, где пользователь лидер;

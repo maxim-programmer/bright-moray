@@ -60,6 +60,9 @@ type Store interface {
 	MarkChatRead(ctx context.Context, uid, dialogID, upTo int64) (db.ChatReadResult, error)
 	ChatDialog(ctx context.Context, uid, dialogID int64) (model.ChatDialog, error)
 	ChatUnread(ctx context.Context, uid int64) (int, error)
+
+	// уведомления
+	UnreadNotifications(ctx context.Context, uid int64) (int, error)
 }
 
 // Options — настройки хаба. Нулевые значения заменяются разумными по умолчанию.
@@ -397,6 +400,7 @@ func (h *Hub) PlaceBid(ctx context.Context, lotID, userID int64, amount int) (Pl
 	live, err := h.store.GetLotLive(bg, lotID)
 	if err != nil {
 		h.logger(ctx).Error("failed to load lot state after bid", zap.Int64("lot_id", lotID), zap.Error(err))
+		h.Notify(bg, res.Notes...)
 		return out, nil
 	}
 	out.Lot = &live
@@ -404,6 +408,7 @@ func (h *Hub) PlaceBid(ctx context.Context, lotID, userID int64, amount int) (Pl
 	h.publish(lotID, bidEvent{
 		Type: "bid", LotID: lotID, Bid: res.Bid, Lot: live, Extended: res.Extended, Now: nowMs(),
 	})
+	h.Notify(bg, res.Notes...)
 	return out, nil
 }
 

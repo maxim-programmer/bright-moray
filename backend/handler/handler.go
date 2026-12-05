@@ -258,6 +258,7 @@ func SetupRoutes(mux *http.ServeMux, h *Handler) {
 	mux.HandleFunc("GET /api/dorms", h.GetDorms)
 
 	setupChatRoutes(mux, h)
+	setupNotificationRoutes(mux, h)
 	setupAdminRoutes(mux, h)
 
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
