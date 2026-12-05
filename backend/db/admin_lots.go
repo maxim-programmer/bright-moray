@@ -4,6 +4,7 @@ import (
 	"auction/model"
 	"context"
 	"database/sql"
+	"fmt"
 	"strings"
 	"time"
 )
@@ -87,6 +88,7 @@ func reasonArg(reason string) sql.NullString {
 
 // ApproveResult — итог одобрения лота.
 type ApproveResult struct {
+	Out     Outcome       // уведомление автору
 	Started bool          // аукцион начался сразу
 	EndsAt  time.Time     // конец аукциона (расчётный, если он ещё не начался)
 	Left    time.Duration // до конца аукциона по часам БД (только для Started)
@@ -141,36 +143,59 @@ func (q *Queries) ApproveLot(ctx context.Context, adminID, lotID int64, startAt 
 			return res, err
 		}
 	}
+	body := fmt.Sprintf("«%s»: аукцион начался.", l.Title)
+	if !res.Started {
+		body = fmt.Sprintf("«%s»: аукцион начнётся в назначенное администратором время.", l.Title)
+	}
+	note, err := notify(ctx, tx, NewNotification{
+		UserID: l.Author, Type: model.NoteLotApproved, Title: "Лот одобрен", Body: body, LotID: lotID,
+	})
+	if err != nil {
+		return res, err
+	}
+	res.Out.addNote(note)
 	return res, tx.Commit()
 }
 
-// RejectLot отклоняет лот со статусом pending с указанием причины.
-func (q *Queries) RejectLot(ctx context.Context, adminID, lotID int64, reason string) error {
+// RejectLot отклоняет лот со статусом pending с указанием причины. Автор получает уведомление с причиной.
+func (q *Queries) RejectLot(ctx context.Context, adminID, lotID int64, reason string) (Outcome, error) {
+	var out Outcome
 	tx, err := q.db.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return out, err
 	}
 	defer tx.Rollback()
 
 	l, err := lockLot(ctx, tx, lotID)
 	if err != nil {
-		return err
+		return out, err
 	}
 	if l.Status != model.StatusPending {
-		return model.Errf(409, "invalid_state", "Лот уже обработан")
+		return out, model.Errf(409, "invalid_state", "Лот уже обработан")
 	}
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE lots SET status = 'rejected', moderation_reason = $2, moderated_by = $3, moderated_at = clock_timestamp()
 		WHERE id = $1`, lotID, reasonArg(reason), adminID); err != nil {
-		return mapErr(err)
+		return out, mapErr(err)
 	}
 	if err := insertEvent(ctx, tx, EventInput{
 		Type: model.EvLotRejected, UserID: l.Author, ActorID: adminID, LotID: lotID, ByAdmin: true,
 		Details: map[string]any{"title": l.Title, "reason": reason},
 	}); err != nil {
-		return err
+		return out, err
 	}
-	return tx.Commit()
+	body := fmt.Sprintf("«%s» не прошёл модерацию.", l.Title)
+	if reason != "" {
+		body += " Причина: " + reason
+	}
+	note, err := notify(ctx, tx, NewNotification{
+		UserID: l.Author, Type: model.NoteLotRejected, Title: "Лот отклонён", Body: body, LotID: lotID,
+	})
+	if err != nil {
+		return out, err
+	}
+	out.addNote(note)
+	return out, tx.Commit()
 }
 
 // UnpublishResult — итог снятия лота с публикации.
@@ -426,7 +451,7 @@ func (q *Queries) EditLot(ctx context.Context, adminID, lotID int64, e LotEdit) 
 type FinishResult struct {
 	WinnerID   int64 // 0 — ставок не было
 	FinalPrice int
-	Chat       *ChatSent // системное сообщение в диалоге продавца с победителем (nil — победителя нет)
+	Out        Outcome // системное сообщение в диалоге продавца с победителем и уведомления сторонам
 }
 
 // ForceFinish досрочно завершает идущий аукцион: победителем становится текущий лидер.
@@ -459,9 +484,9 @@ func (q *Queries) ForceFinish(ctx context.Context, adminID, lotID int64, reason 
 	if ok {
 		res.WinnerID, res.FinalPrice = winner, price
 		d["winnerId"], d["finalPrice"] = winner, price
-		if res.Chat, err = createAuctionChat(ctx, tx, lotID, l.Author, winner, l.Title, price); err != nil {
-			return res, err
-		}
+	}
+	if res.Out, err = afterFinish(ctx, tx, lotID, l.Author, res.WinnerID, l.Title, price); err != nil {
+		return res, err
 	}
 	if err := insertEvent(ctx, tx, EventInput{
 		Type: model.EvAuctionForced, UserID: l.Author, ActorID: adminID, LotID: lotID, ByAdmin: true, Details: d,
@@ -686,15 +711,53 @@ func (q *Queries) ActivateDueLots(ctx context.Context) ([]Activated, error) {
 	return out, tx.Commit()
 }
 
+// afterFinish — всё, что сопровождает завершение аукциона в той же транзакции: диалог продавца
+// с победителем и системное сообщение об итогах (если победитель есть) и уведомления обеим сторонам.
+// winner = 0 — ставок не было.
+func afterFinish(ctx context.Context, tx *sql.Tx, lotID, author, winner int64, title string, price int) (Outcome, error) {
+	var out Outcome
+	notes := []NewNotification{}
+	if winner > 0 {
+		chat, err := createAuctionChat(ctx, tx, lotID, author, winner, title, price)
+		if err != nil {
+			return out, err
+		}
+		out.addChat(chat)
+		var dialog int64
+		if chat != nil {
+			dialog = chat.Message.DialogID
+		}
+		notes = append(notes,
+			NewNotification{UserID: winner, Type: model.NoteWon, Title: "Вы победили в аукционе",
+				Body:  fmt.Sprintf("«%s» — итоговая цена %s. Договоритесь с продавцом в чате.", title, formatRub(price)),
+				LotID: lotID, DialogID: dialog},
+			NewNotification{UserID: author, Type: model.NoteLotSold, Title: "Ваш лот продан",
+				Body:  fmt.Sprintf("«%s» — итоговая цена %s. Договоритесь с победителем в чате.", title, formatRub(price)),
+				LotID: lotID, DialogID: dialog})
+	} else {
+		notes = append(notes, NewNotification{UserID: author, Type: model.NoteLotUnsold, Title: "Лот завершён без ставок",
+			Body: fmt.Sprintf("«%s»: на лот никто не сделал ставку.", title), LotID: lotID})
+	}
+	for _, n := range notes {
+		note, err := notify(ctx, tx, n)
+		if err != nil {
+			return out, err
+		}
+		out.addNote(note)
+	}
+	return out, nil
+}
+
 // MarkFinished фиксирует завершение аукциона, у которого вышел срок: статус становится
 // finished, в журнал пишется победитель и итоговая цена, а если победитель есть — в той же
 // транзакции создаётся диалог продавца с победителем и системное сообщение об итогах.
-// Это сообщение возвращается, чтобы его разослали по WebSocket (nil — рассылать нечего).
-// Повторный вызов ничего не меняет.
-func (q *Queries) MarkFinished(ctx context.Context, lotID int64) (*ChatSent, error) {
+// Возвращает то, что нужно разослать по WebSocket: сообщение чата и уведомления сторонам
+// (пусто — рассылать нечего). Повторный вызов ничего не меняет.
+func (q *Queries) MarkFinished(ctx context.Context, lotID int64) (Outcome, error) {
+	var out Outcome
 	tx, err := q.db.BeginTx(ctx, nil)
 	if err != nil {
-		return nil, err
+		return out, err
 	}
 	defer tx.Rollback()
 
@@ -705,71 +768,69 @@ func (q *Queries) MarkFinished(ctx context.Context, lotID int64) (*ChatSent, err
 		WHERE id = $1 AND status = 'active' AND ends_at <= clock_timestamp()
 		RETURNING author_id, title`, lotID).Scan(&author, &title)
 	if err == sql.ErrNoRows {
-		return nil, nil
+		return out, nil
 	}
 	if err != nil {
-		return nil, mapErr(err)
+		return out, mapErr(err)
 	}
 	d := map[string]any{"title": title}
-	var chat *ChatSent
-	if w, p, ok, err := leaderOf(ctx, tx, lotID); err != nil {
-		return nil, err
-	} else if ok {
+	w, p, ok, err := leaderOf(ctx, tx, lotID)
+	if err != nil {
+		return out, err
+	}
+	if ok {
 		d["winnerId"], d["finalPrice"] = w, p
-		if chat, err = createAuctionChat(ctx, tx, lotID, author, w, title, p); err != nil {
-			return nil, err
-		}
+	}
+	if out, err = afterFinish(ctx, tx, lotID, author, w, title, p); err != nil {
+		return Outcome{}, err
 	}
 	var bids int
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM bids WHERE lot_id = $1`, lotID).Scan(&bids); err != nil {
-		return nil, err
+		return Outcome{}, err
 	}
 	d["bids"] = bids
 	if err := insertEvent(ctx, tx, EventInput{
 		Type: model.EvAuctionFinished, UserID: author, LotID: lotID, Details: d,
 	}); err != nil {
-		return nil, err
+		return Outcome{}, err
 	}
 	if err := tx.Commit(); err != nil {
-		return nil, err
+		return Outcome{}, err
 	}
-	return chat, nil
+	return out, nil
 }
 
 // FinalizeExpired доводит до статуса finished все аукционы с вышедшим сроком (например,
-// закончившиеся, пока сервер был остановлен) и возвращает их id и системные сообщения чата,
-// созданные при завершении (их нужно разослать по WebSocket). При ошибке возвращается то,
-// что успело завершиться до неё.
-func (q *Queries) FinalizeExpired(ctx context.Context) ([]int64, []ChatSent, error) {
+// закончившиеся, пока сервер был остановлен) и возвращает их id и всё, что нужно разослать
+// по WebSocket. При ошибке возвращается то, что успело завершиться до неё.
+func (q *Queries) FinalizeExpired(ctx context.Context) ([]int64, Outcome, error) {
+	var out Outcome
 	rows, err := q.db.QueryContext(ctx,
 		`SELECT id FROM lots WHERE status = 'active' AND ends_at <= clock_timestamp() ORDER BY id`)
 	if err != nil {
-		return nil, nil, err
+		return nil, out, err
 	}
 	var ids []int64
 	for rows.Next() {
 		var id int64
 		if err := rows.Scan(&id); err != nil {
 			rows.Close()
-			return nil, nil, err
+			return nil, out, err
 		}
 		ids = append(ids, id)
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
-		return nil, nil, err
+		return nil, out, err
 	}
 	var done []int64
-	var chats []ChatSent
 	for _, id := range ids {
-		chat, err := q.MarkFinished(ctx, id)
+		o, err := q.MarkFinished(ctx, id)
 		if err != nil {
-			return done, chats, err
+			return done, out, err
 		}
 		done = append(done, id)
-		if chat != nil {
-			chats = append(chats, *chat)
-		}
+		out.Merge(o)
 	}
-	return done, chats, nil
+	return done, out, nil
 }

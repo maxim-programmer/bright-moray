@@ -93,9 +93,7 @@ func (h *Handler) AdminFinishAuction(w http.ResponseWriter, r *http.Request, adm
 		return
 	}
 	h.hub.LotClosed(r.Context(), id, true)
-	if res.Chat != nil {
-		h.hub.ChatNotify(r.Context(), *res.Chat)
-	}
+	h.hub.Dispatch(r.Context(), res.Out)
 	h.respondAuction(w, r, id)
 }
 

@@ -108,20 +108,18 @@ func (h *Handler) settings(ctx context.Context) (model.Settings, error) {
 /* ---------- завершение аукциона ---------- */
 
 // onAuctionFinished фиксирует завершение аукциона по таймеру (статус finished и запись журнала)
-// и рассылает системное сообщение в диалог продавца с победителем, созданный при завершении.
+// и рассылает системное сообщение в диалог продавца с победителем и уведомления сторонам.
 func (h *Handler) onAuctionFinished(ctx context.Context, lotID int64) {
 	if h.q == nil {
 		return
 	}
-	chat, err := h.q.MarkFinished(ctx, lotID)
+	out, err := h.q.MarkFinished(ctx, lotID)
 	if err != nil {
 		h.logger().With(zap.String("component", logging.ComponentLive)).
 			Error("failed to record auction finish", zap.Int64("lot_id", lotID), zap.Error(err))
 		return
 	}
-	if chat != nil {
-		h.hub.ChatNotify(ctx, *chat)
-	}
+	h.hub.Dispatch(ctx, out)
 }
 
 /* ---------- разбор запросов ---------- */

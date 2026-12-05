@@ -363,9 +363,10 @@ func TestAuctionFinishCreatesDialog(t *testing.T) {
 	}
 
 	lot := newFinishedLot(t, q, seller.ID, "-1 second", map[int64]int{winner.ID: 1500, loser.ID: 1200})
-	chat, err := q.MarkFinished(ctx, lot)
+	out, err := q.MarkFinished(ctx, lot)
+	chat := firstChat(out)
 	if err != nil || chat == nil {
-		t.Fatalf("MarkFinished: %v, %v", chat, err)
+		t.Fatalf("MarkFinished: %+v, %v", out, err)
 	}
 	m := chat.Message
 	if m.Kind != model.ChatKindSystem || m.SenderID != nil || m.LotID == nil || *m.LotID != lot {
@@ -392,7 +393,7 @@ func TestAuctionFinishCreatesDialog(t *testing.T) {
 	}
 
 	// повторное завершение ничего не дублирует
-	if again, err := q.MarkFinished(ctx, lot); err != nil || again != nil {
+	if again, err := q.MarkFinished(ctx, lot); err != nil || !again.Empty() {
 		t.Fatalf("повторный MarkFinished: %v, %v", again, err)
 	}
 	if h, _ := q.ChatMessages(ctx, seller.ID, chat.Message.DialogID, 0, 0); len(h.Messages) != 1 {
@@ -413,7 +414,8 @@ func TestAuctionFinishCreatesDialog(t *testing.T) {
 
 	// второй аукцион той же пары: тот же диалог, второе системное сообщение
 	lot2 := newFinishedLot(t, q, seller.ID, "-1 second", map[int64]int{winner.ID: 700})
-	chat2, err := q.MarkFinished(ctx, lot2)
+	out2, err := q.MarkFinished(ctx, lot2)
+	chat2 := firstChat(out2)
 	if err != nil || chat2 == nil || chat2.Message.DialogID != chat.Message.DialogID {
 		t.Fatalf("второй аукцион: %+v, %v", chat2, err)
 	}
@@ -423,9 +425,13 @@ func TestAuctionWithoutBidsCreatesNoDialog(t *testing.T) {
 	q, ctx := testQueries(t), context.Background()
 	seller := newUser(t, q, 9001)
 	lot := newFinishedLot(t, q, seller.ID, "-1 second", nil)
-	chat, err := q.MarkFinished(ctx, lot)
-	if err != nil || chat != nil {
-		t.Fatalf("без ставок диалога быть не должно: %+v, %v", chat, err)
+	out, err := q.MarkFinished(ctx, lot)
+	if err != nil || len(out.Chats) != 0 {
+		t.Fatalf("без ставок диалога быть не должно: %+v, %v", out, err)
+	}
+	// продавцу — уведомление «лот завершён без ставок»
+	if len(out.Notes) != 1 || out.Notes[0].Type != model.NoteLotUnsold || out.Notes[0].UserID != seller.ID {
+		t.Errorf("уведомления: %+v", out.Notes)
 	}
 	if list, _ := q.ChatDialogs(ctx, seller.ID); len(list) != 0 {
 		t.Errorf("диалогов быть не должно")
@@ -443,7 +449,8 @@ func TestAuctionChatIgnoresBlocks(t *testing.T) {
 		t.Fatal(err)
 	}
 	lot := newFinishedLot(t, q, seller.ID, "-1 second", map[int64]int{winner.ID: 500})
-	chat, err := q.MarkFinished(ctx, lot)
+	out, err := q.MarkFinished(ctx, lot)
+	chat := firstChat(out)
 	if err != nil || chat == nil || chat.Message.DialogID != d.ID {
 		t.Fatalf("системное сообщение должно дойти и при блокировке: %+v, %v", chat, err)
 	}
@@ -453,7 +460,8 @@ func TestFinalizeExpiredReturnsChats(t *testing.T) {
 	q, ctx := testQueries(t), context.Background()
 	seller, winner := newUser(t, q, 9001), newUser(t, q, 9001)
 	lot := newFinishedLot(t, q, seller.ID, "-1 second", map[int64]int{winner.ID: 500})
-	ids, chats, err := q.FinalizeExpired(ctx)
+	ids, out, err := q.FinalizeExpired(ctx)
+	chats := out.Chats
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -480,11 +488,12 @@ func TestForceFinishCreatesDialog(t *testing.T) {
 	}
 	lot := newFinishedLot(t, q, seller.ID, "1 hour", map[int64]int{winner.ID: 900})
 	res, err := q.ForceFinish(ctx, admin.ID, lot, "досрочно")
-	if err != nil || res.WinnerID != winner.ID || res.Chat == nil {
+	chat := firstChat(res.Out)
+	if err != nil || res.WinnerID != winner.ID || chat == nil {
 		t.Fatalf("ForceFinish: %+v, %v", res, err)
 	}
-	if res.Chat.Message.LotID == nil || *res.Chat.Message.LotID != lot || res.Chat.Message.Kind != model.ChatKindSystem {
-		t.Errorf("сообщение: %+v", res.Chat.Message)
+	if chat.Message.LotID == nil || *chat.Message.LotID != lot || chat.Message.Kind != model.ChatKindSystem {
+		t.Errorf("сообщение: %+v", chat.Message)
 	}
 	if n, _ := q.ChatUnread(ctx, winner.ID); n != 1 {
 		t.Errorf("у победителя 1 непрочитанное, got %d", n)
@@ -492,7 +501,15 @@ func TestForceFinishCreatesDialog(t *testing.T) {
 
 	// аукцион без ставок: диалога нет
 	empty := newFinishedLot(t, q, seller.ID, "1 hour", nil)
-	if res, err = q.ForceFinish(ctx, admin.ID, empty, ""); err != nil || res.Chat != nil || res.WinnerID != 0 {
+	if res, err = q.ForceFinish(ctx, admin.ID, empty, ""); err != nil || len(res.Out.Chats) != 0 || res.WinnerID != 0 {
 		t.Fatalf("ForceFinish без ставок: %+v, %v", res, err)
 	}
+}
+
+// firstChat — системное сообщение из итогов операции (nil — его нет).
+func firstChat(out Outcome) *ChatSent {
+	if len(out.Chats) == 0 {
+		return nil
+	}
+	return &out.Chats[0]
 }

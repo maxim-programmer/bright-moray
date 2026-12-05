@@ -111,6 +111,7 @@ func (h *Handler) AdminApproveLot(w http.ResponseWriter, r *http.Request, adminI
 	if res.Started {
 		h.hub.LotCreated(id, res.EndsAt) // таймер завершения аукциона
 	}
+	h.hub.Dispatch(r.Context(), res.Out)
 	h.respondAdminLot(w, r, id)
 }
 
@@ -128,10 +129,12 @@ func (h *Handler) AdminRejectLot(w http.ResponseWriter, r *http.Request, adminID
 	if !ok {
 		return
 	}
-	if err := h.q.RejectLot(r.Context(), adminID, id, reason); err != nil {
+	out, err := h.q.RejectLot(r.Context(), adminID, id, reason)
+	if err != nil {
 		fail(w, r, err)
 		return
 	}
+	h.hub.Dispatch(r.Context(), out)
 	h.respondAdminLot(w, r, id)
 }
 

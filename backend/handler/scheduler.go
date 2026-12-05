@@ -26,10 +26,8 @@ func (h *Handler) StartLotScheduler(ctx context.Context) {
 			h.hub.LotCreated(a.ID, a.EndsAt)
 			lg.Info("scheduled auction started", zap.Int64("lot_id", a.ID))
 		}
-		_, chats, err := h.q.FinalizeExpired(cctx)
-		for _, c := range chats {
-			h.hub.ChatNotify(cctx, c)
-		}
+		_, out, err := h.q.FinalizeExpired(cctx)
+		h.hub.Dispatch(cctx, out)
 		if err != nil && ctx.Err() == nil {
 			lg.Error("failed to finalize expired auctions", zap.Error(err))
 		}
