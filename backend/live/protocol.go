@@ -62,6 +62,16 @@ type lotEvent struct {
 	Now   int64         `json:"now"`
 }
 
+// lot_updated — автор отредактировал лот (название, описание, фото, цену, параметры).
+// Клиент перезапрашивает GET /api/lots/{id}. lot отсутствует, если лот ушёл на модерацию:
+// для остальных зрителей его больше «нет».
+type lotUpdatedEvent struct {
+	Type  string         `json:"type"` // "lot_updated"
+	LotID int64          `json:"lotId"`
+	Lot   *model.LotLive `json:"lot,omitempty"`
+	Now   int64          `json:"now"`
+}
+
 // bid_ok — ответ на ставку, сделанную через WebSocket.
 type bidOKMsg struct {
 	Type     string         `json:"type"` // "bid_ok"

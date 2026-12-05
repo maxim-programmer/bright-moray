@@ -459,6 +459,34 @@ func (h *Hub) LotClosed(ctx context.Context, lotID int64, finished bool) {
 	h.publish(lotID, lotEvent{Type: typ, LotID: lotID, Lot: live, Now: nowMs()})
 }
 
+// LotEdited вызывается после того, как автор отредактировал идущий аукцион. active = false — лот
+// ушёл на модерацию: таймер снимается. Иначе таймер переставляется по сроку из БД (длительность могла
+// измениться). Подписчики получают lot_updated. Операция идёт под мьютексом лота, как и ставки.
+func (h *Hub) LotEdited(ctx context.Context, lotID int64, active bool) {
+	mu := h.lotLock(lotID)
+	mu.Lock()
+	defer mu.Unlock()
+
+	ev := lotUpdatedEvent{Type: "lot_updated", LotID: lotID, Now: nowMs()}
+	if !active {
+		h.stopTimer(lotID)
+		h.publish(lotID, ev)
+		return
+	}
+	bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), dbTimeout)
+	defer cancel()
+	status, left, err := h.store.LotRemaining(bg, lotID)
+	if err != nil {
+		h.logger(ctx).Error("failed to check lot deadline after edit", zap.Int64("lot_id", lotID), zap.Error(err))
+	} else if status == model.StatusActive {
+		h.schedule(lotID, left)
+	}
+	if live, err := h.store.GetLotLive(bg, lotID); err == nil {
+		ev.Lot = &live
+	}
+	h.publish(lotID, ev)
+}
+
 // LotRemoved снимает таймер удалённого лота.
 func (h *Hub) LotRemoved(lotID int64) {
 	mu := h.lotLock(lotID)

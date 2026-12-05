@@ -88,22 +88,13 @@ type createLotReq struct {
 	AntiSnipeExtendSec *int   `json:"antiSnipeExtendSec"`
 }
 
-func (h *Handler) CreateLot(w http.ResponseWriter, r *http.Request, uid int64) {
-	var req createLotReq
-	if !decode(w, r, &req) {
-		return
-	}
+// checkLotForm нормализует и проверяет поля лота — одинаково при создании и при правке автором.
+// Возвращает итоговые параметры аукциона и текст ошибки ("" — всё верно). Фото проверяются отдельно.
+func (h *Handler) checkLotForm(r *http.Request, req *createLotReq) (model.AuctionParams, string, error) {
 	req.Title = strings.TrimSpace(req.Title)
 	req.Description = strings.TrimSpace(req.Description)
 	if len(req.Images) == 0 && req.Image != "" {
 		req.Images = []string{req.Image}
-	}
-
-	bad := func(msg string) { writeError(w, http.StatusBadRequest, "validation", msg) }
-	settings, err := h.settings(r.Context())
-	if err != nil {
-		fail(w, r, err)
-		return
 	}
 	params, paramsMsg := model.AuctionInput{
 		Step: req.Step, DurationSec: req.DurationSec,
@@ -111,49 +102,73 @@ func (h *Handler) CreateLot(w http.ResponseWriter, r *http.Request, uid int64) {
 	}.Resolve()
 	switch {
 	case req.Title == "" || req.Description == "" || req.Category == "" || req.Subcategory == "":
-		bad("Заполните все поля")
-		return
+		return params, "Заполните все поля", nil
 	case utf8.RuneCountInString(req.Title) > 300:
-		bad("Название не длиннее 300 символов")
-		return
+		return params, "Название не длиннее 300 символов", nil
 	case utf8.RuneCountInString(req.Description) > 5000:
-		bad("Описание не длиннее 5000 символов")
-		return
+		return params, "Описание не длиннее 5000 символов", nil
 	case len(req.Images) == 0:
-		bad("Добавьте хотя бы одно фото")
-		return
+		return params, "Добавьте хотя бы одно фото", nil
 	case len(req.Images) > model.MaxLotImages:
-		bad(fmt.Sprintf("Не больше %d фото", model.MaxLotImages))
-		return
+		return params, fmt.Sprintf("Не больше %d фото", model.MaxLotImages), nil
 	case req.StartPrice < 1 || req.StartPrice > maxPrice:
-		bad("Стартовая цена: от 1 до 100 000 000")
-		return
+		return params, "Стартовая цена: от 1 до 100 000 000", nil
 	case paramsMsg != "":
-		bad(paramsMsg)
-		return
+		return params, paramsMsg, nil
 	}
 	ok, err := h.q.SubcategoryExists(r.Context(), req.Category, req.Subcategory)
+	if err != nil {
+		return params, "", err
+	}
+	if !ok {
+		return params, "Подкатегория не принадлежит выбранной категории", nil
+	}
+	return params, "", nil
+}
+
+// sameURLTwice: одно и то же фото указано в списке дважды.
+func sameURLTwice(images []model.LotImage) bool {
+	seen := make(map[string]bool, len(images))
+	for _, im := range images {
+		if seen[im.URL] {
+			return true
+		}
+		seen[im.URL] = true
+	}
+	return false
+}
+
+func (h *Handler) CreateLot(w http.ResponseWriter, r *http.Request, uid int64) {
+	var req createLotReq
+	if !decode(w, r, &req) {
+		return
+	}
+	bad := func(msg string) { writeError(w, http.StatusBadRequest, "validation", msg) }
+	settings, err := h.settings(r.Context())
 	if err != nil {
 		fail(w, r, err)
 		return
 	}
-	if !ok {
-		bad("Подкатегория не принадлежит выбранной категории")
+	params, msg, err := h.checkLotForm(r, &req)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	if msg != "" {
+		bad(msg)
 		return
 	}
 	images, msg := h.resolveImages(req.Images, nil)
 	if msg == "" {
-		for i, im := range images {
+		for _, im := range images {
 			if im.Thumb == "" { // у нового лота допустимы только свежие загрузки
 				msg = "Сначала загрузите картинку через /api/uploads"
 				break
 			}
-			for _, other := range images[:i] {
-				if other.URL == im.URL {
-					msg = "Одно и то же фото указано дважды"
-				}
-			}
 		}
+	}
+	if msg == "" && sameURLTwice(images) {
+		msg = "Одно и то же фото указано дважды"
 	}
 	if msg != "" {
 		bad(msg)
@@ -183,6 +198,79 @@ func (h *Handler) CreateLot(w http.ResponseWriter, r *http.Request, uid int64) {
 		lg.Info("lot created", zap.Int64("lot_id", lot.ID))
 	}
 	writeJSON(w, http.StatusCreated, lot)
+}
+
+// EditLot — PUT /api/lots/{id}: автор присылает лот целиком (те же поля, что при создании).
+// Что и когда можно править, описано у db.EditOwnLot.
+func (h *Handler) EditLot(w http.ResponseWriter, r *http.Request, uid int64) {
+	id, ok := pathID(r)
+	if !ok {
+		writeError(w, http.StatusNotFound, "not_found", "Лот не найден")
+		return
+	}
+	var req createLotReq
+	if !decode(w, r, &req) {
+		return
+	}
+	bad := func(msg string) { writeError(w, http.StatusBadRequest, "validation", msg) }
+	settings, err := h.settings(r.Context())
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	params, msg, err := h.checkLotForm(r, &req)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	if msg != "" {
+		bad(msg)
+		return
+	}
+	cur, err := h.q.LotImages(r.Context(), id)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	attached := make(map[string]bool, len(cur))
+	for _, im := range cur {
+		attached[im.URL] = true
+	}
+	images, msg := h.resolveImages(req.Images, attached)
+	if msg == "" && sameURLTwice(images) {
+		msg = "Одно и то же фото указано дважды"
+	}
+	if msg != "" {
+		bad(msg)
+		return
+	}
+
+	res, err := h.q.EditOwnLot(r.Context(), uid, id, db.OwnLotEdit{
+		Title: req.Title, Description: req.Description, Category: req.Category, Subcategory: req.Subcategory,
+		StartPrice: req.StartPrice, Params: params, Images: images,
+	}, db.ModerationPolicy{MinAuctions: settings.ModerationMinAuctions, MaxLotsPerHour: settings.ModerationLotsPerHour})
+	switch {
+	case errors.Is(err, db.ErrNotFound):
+		writeError(w, http.StatusNotFound, "not_found", "Лот не найден")
+		return
+	case errors.Is(err, db.ErrBadRef):
+		bad("Подкатегория не принадлежит выбранной категории")
+		return
+	case err != nil:
+		fail(w, r, err)
+		return
+	}
+	h.removeUploads(res.Removed)
+	if res.Changed && res.WasActive {
+		// идущий аукцион: таймер переставляется на новый срок (или снимается, если лот ушёл на модерацию),
+		// а зрители страницы лота получают lot_updated и перечитывают его
+		h.hub.LotEdited(r.Context(), id, res.StillActive)
+	}
+	if res.Changed {
+		fields := []zap.Field{zap.Int64("lot_id", id), zap.String("from_status", res.PrevStatus), zap.String("status", res.Lot.Status)}
+		logging.FromContext(r.Context(), logging.ComponentHandler).Info("lot edited by author", fields...)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"lot": res.Lot, "changed": res.Changed, "resubmitted": res.Resubmitted})
 }
 
 func (h *Handler) GetLot(w http.ResponseWriter, r *http.Request) {

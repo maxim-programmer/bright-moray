@@ -47,6 +47,22 @@ func lockLot(ctx context.Context, tx *sql.Tx, lotID int64) (lockedLot, error) {
 	return l, mapErr(err)
 }
 
+// public: лот виден всем (прошёл модерацию и не снят с публикации).
+func (l lockedLot) public() bool {
+	return !l.Hidden && (l.Status == model.StatusActive || l.Status == model.StatusFinished || l.Status == model.StatusCancelled)
+}
+
+// requireAuthor пропускает только автора лота. Чужой неопубликованный лот для остальных «не существует».
+func (l lockedLot) requireAuthor(uid int64, msg string) error {
+	if l.Author == uid {
+		return nil
+	}
+	if !l.public() {
+		return ErrNotFound
+	}
+	return model.Errf(403, "forbidden", "%s", msg)
+}
+
 // finishedNow: торги закончились (статус или срок).
 func (l lockedLot) finishedNow() bool {
 	return l.Status == model.StatusFinished || (l.Status == model.StatusActive && l.Ended)

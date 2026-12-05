@@ -244,6 +244,7 @@ func SetupRoutes(mux *http.ServeMux, h *Handler) {
 	mux.HandleFunc("POST /api/lots", h.authed(h.CreateLot))
 	mux.HandleFunc("GET /api/lots/random", h.RandomLot)
 	mux.HandleFunc("GET /api/lots/{id}", h.GetLot)
+	mux.HandleFunc("PUT /api/lots/{id}", h.authed(h.EditLot))
 	mux.HandleFunc("DELETE /api/lots/{id}", h.authed(h.CancelLot))
 	mux.HandleFunc("GET /api/lots/{id}/similar", h.SimilarLots)
 	mux.HandleFunc("GET /api/lots/{id}/bids", h.GetLotBids)

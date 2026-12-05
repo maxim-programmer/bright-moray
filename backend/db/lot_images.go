@@ -107,54 +107,23 @@ func (q *Queries) Unreferenced(ctx context.Context, imgs []model.LotImage) []mod
 	return free
 }
 
-// SetImagesResult — итог SetLotImages.
-type SetImagesResult struct {
-	Lot         model.Lot
-	Changed     bool             // false — присланный список совпал с текущим, ничего не менялось
-	Removed     []model.LotImage // удалённые фото: их файлы больше не нужны
-	PrevStatus  string
-	Resubmitted bool // лот вернулся на модерацию (был одобрен или отклонён)
+// imagesChange — итог замены набора фото внутри транзакции.
+type imagesChange struct {
+	Final   []model.LotImage // итоговый набор по порядку (первое — главное)
+	Removed []model.LotImage // удалённые фото: их файлы больше не нужны
+	Added   int
+	Changed bool // false — присланный список совпал с текущим, в БД ничего не записано
 }
 
-// SetLotImages заменяет набор фото лота списком want (порядок важен, первое — главное).
-//
-// Менять фото можно, пока аукцион не начался: pending, rejected и approved. Для лота в статусе
-// approved или rejected любое изменение возвращает его на модерацию (pending); у approved
-// при этом сбрасывается запланированный старт. Если список не изменился, лот не трогаем.
+// replaceLotImages заменяет набор фото лота списком want внутри транзакции tx (строка лота уже
+// заблокирована вызывающим). Обновляет lot_images и главное фото в lots (image, image_thumb).
 //
 // Элементы want: для уже прикреплённых фото достаточно URL, для новых нужны URL и Thumb.
-// Проверки статуса, автора и сама запись идут в одной транзакции под блокировкой лота, поэтому
-// планировщик не успеет запустить аукцион между проверкой и записью.
-func (q *Queries) SetLotImages(ctx context.Context, userID, lotID int64, want []model.LotImage) (SetImagesResult, error) {
-	var res SetImagesResult
+func replaceLotImages(ctx context.Context, tx *sql.Tx, lotID int64, want []model.LotImage) (imagesChange, error) {
+	var res imagesChange
 	if len(want) < 1 || len(want) > model.MaxLotImages {
 		return res, model.Errf(400, "validation", "Нужно от 1 до %d фото", model.MaxLotImages)
 	}
-	tx, err := q.db.BeginTx(ctx, nil)
-	if err != nil {
-		return res, err
-	}
-	defer tx.Rollback()
-
-	l, err := lockLot(ctx, tx, lotID)
-	if err != nil {
-		return res, err
-	}
-	if l.Author != userID {
-		// чужой неопубликованный лот для остальных «не существует»
-		public := !l.Hidden && (l.Status == model.StatusActive || l.Status == model.StatusFinished || l.Status == model.StatusCancelled)
-		if !public {
-			return res, ErrNotFound
-		}
-		return res, model.Errf(403, "forbidden", "Менять фото может только автор лота")
-	}
-	switch l.Status {
-	case model.StatusPending, model.StatusApproved, model.StatusRejected:
-	default:
-		return res, model.Errf(409, "locked", "Фото нельзя менять: аукцион уже начался или завершён")
-	}
-	res.PrevStatus = l.Status
-
 	cur, err := lotImages(ctx, tx, lotID)
 	if err != nil {
 		return res, err
@@ -164,7 +133,7 @@ func (q *Queries) SetLotImages(ctx context.Context, userID, lotID int64, want []
 		var im model.LotImage
 		if err := tx.QueryRowContext(ctx,
 			`SELECT image, COALESCE(NULLIF(image_thumb, ''), image) FROM lots WHERE id = $1`, lotID).Scan(&im.URL, &im.Thumb); err != nil {
-			return res, err
+			return res, mapErr(err)
 		}
 		if err := tx.QueryRowContext(ctx,
 			`INSERT INTO lot_images (lot_id, path, thumb_path, position) VALUES ($1, $2, $3, 0) RETURNING id`,
@@ -181,7 +150,6 @@ func (q *Queries) SetLotImages(ctx context.Context, userID, lotID int64, want []
 	// итоговый набор: прикреплённые фото берём из БД (там их миниатюры), новые — как прислали
 	final := make([]model.LotImage, 0, len(want))
 	seen := make(map[string]bool, len(want))
-	added := 0
 	for _, w := range want {
 		if seen[w.URL] {
 			return res, model.Errf(400, "validation", "Одно и то же фото указано дважды")
@@ -195,17 +163,17 @@ func (q *Queries) SetLotImages(ctx context.Context, userID, lotID int64, want []
 			return res, model.Errf(400, "validation", "Фото не найдено, загрузите его заново")
 		}
 		final = append(final, w)
-		added++
+		res.Added++
 	}
+	res.Final = final
 
 	changed := len(final) != len(cur)
 	for i := 0; !changed && i < len(final); i++ {
 		changed = final[i].URL != cur[i].URL
 	}
 	if !changed {
-		tx.Rollback()
-		res.Lot, err = q.GetLot(ctx, userID, lotID)
-		return res, err
+		res.Final = cur
+		return res, nil
 	}
 
 	keep := make(map[int64]bool, len(final))
@@ -236,27 +204,86 @@ func (q *Queries) SetLotImages(ctx context.Context, userID, lotID int64, want []
 			return res, err
 		}
 	}
-
-	set := `image = $2, image_thumb = $3`
-	args := []any{lotID, final[0].URL, final[0].Thumb}
-	if l.Status != model.StatusPending {
-		// одобренный или отклонённый лот уходит на повторную проверку; запланированный старт
-		// сбрасывается, срок снова считается от создания (как у новой заявки), решение модератора стирается
-		res.Resubmitted = true
-		set += `, status = 'pending', starts_at = NULL,
-			ends_at = created_at + make_interval(secs => $4::float8),
-			moderation_reason = NULL, moderated_by = NULL, moderated_at = NULL`
-		args = append(args, float64(l.Duration))
-	}
-	if _, err := tx.ExecContext(ctx, `UPDATE lots SET `+set+` WHERE id = $1`, args...); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE lots SET image = $2, image_thumb = $3 WHERE id = $1`,
+		lotID, final[0].URL, final[0].Thumb); err != nil {
 		return res, err
+	}
+	res.Changed = true
+	return res, nil
+}
+
+// resubmitSQL возвращает лот на модерацию: запланированный старт сбрасывается, срок снова считается
+// от создания (как у новой заявки), решение модератора стирается. $1 — id лота, $2 — длительность (с).
+const resubmitSQL = `UPDATE lots SET status = 'pending', starts_at = NULL,
+	ends_at = created_at + make_interval(secs => $2::float8),
+	moderation_reason = NULL, moderated_by = NULL, moderated_at = NULL
+	WHERE id = $1`
+
+// SetImagesResult — итог SetLotImages.
+type SetImagesResult struct {
+	Lot         model.Lot
+	Changed     bool             // false — присланный список совпал с текущим, ничего не менялось
+	Removed     []model.LotImage // удалённые фото: их файлы больше не нужны
+	PrevStatus  string
+	Resubmitted bool // лот вернулся на модерацию (был одобрен или отклонён)
+}
+
+// SetLotImages заменяет набор фото лота списком want (порядок важен, первое — главное).
+//
+// Менять фото можно, пока аукцион не начался: pending, rejected и approved. Для лота в статусе
+// approved или rejected любое изменение возвращает его на модерацию (pending); у approved
+// при этом сбрасывается запланированный старт. Если список не изменился, лот не трогаем.
+// Остальные поля лота (и фото у идущего аукциона без ставок) меняет EditOwnLot.
+//
+// Проверки статуса, автора и сама запись идут в одной транзакции под блокировкой лота, поэтому
+// планировщик не успеет запустить аукцион между проверкой и записью.
+func (q *Queries) SetLotImages(ctx context.Context, userID, lotID int64, want []model.LotImage) (SetImagesResult, error) {
+	var res SetImagesResult
+	if len(want) < 1 || len(want) > model.MaxLotImages {
+		return res, model.Errf(400, "validation", "Нужно от 1 до %d фото", model.MaxLotImages)
+	}
+	tx, err := q.db.BeginTx(ctx, nil)
+	if err != nil {
+		return res, err
+	}
+	defer tx.Rollback()
+
+	l, err := lockLot(ctx, tx, lotID)
+	if err != nil {
+		return res, err
+	}
+	if err := l.requireAuthor(userID, "Менять фото может только автор лота"); err != nil {
+		return res, err
+	}
+	switch l.Status {
+	case model.StatusPending, model.StatusApproved, model.StatusRejected:
+	default:
+		return res, model.Errf(409, "locked", "Фото нельзя менять: аукцион уже начался или завершён")
+	}
+	res.PrevStatus = l.Status
+
+	ch, err := replaceLotImages(ctx, tx, lotID, want)
+	if err != nil {
+		return res, err
+	}
+	if !ch.Changed {
+		tx.Rollback()
+		res.Lot, err = q.GetLot(ctx, userID, lotID)
+		return res, err
+	}
+	res.Removed = ch.Removed
+	if l.Status != model.StatusPending {
+		res.Resubmitted = true
+		if _, err := tx.ExecContext(ctx, resubmitSQL, lotID, float64(l.Duration)); err != nil {
+			return res, mapErr(err)
+		}
 	}
 
 	details := map[string]any{
 		"title":          l.Title,
-		"total":          len(final),
-		"added":          added,
-		"removed":        len(res.Removed),
+		"total":          len(ch.Final),
+		"added":          ch.Added,
+		"removed":        len(ch.Removed),
 		"previousStatus": l.Status,
 	}
 	if res.Resubmitted {
