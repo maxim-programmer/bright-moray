@@ -395,6 +395,34 @@ Notification = { id, type, title, body, lotId?, dialogId?, complaintId?, count, 
 **Куда ведёт уведомление** (так делает фронтенд): `complaintId` → страница жалобы, `lotId` → страница лота,
 `dialogId` → диалог в чате, рейтинг и заморозка → профиль.
 
+## Жалобы (нужна сессия)
+Пожаловаться можно **после окончания торгов** (завершён или отменён) и только участнику на участника: продавец и те, кто
+делал ставки. По одному лоту — одна жалоба от одного автора (даже отклонённая: повторно нельзя), не больше 10 жалоб в сутки.
+
+| `type` | Подпись | На кого |
+|---|---|---|
+| `no_contact` | Не вышел на связь | только продавец ↔ победитель завершённого аукциона |
+| `suspicious_bids` | Подозрительные ставки | на того, кто делал ставки |
+| `prohibited_item` | Запрещённый товар | на продавца |
+| `other` | Прочее | на любого участника |
+
+| Метод | Путь | Тело / ответ |
+|---|---|---|
+| GET | `/complaints/types` | `[{ type, label }]` (без сессии) |
+| POST | `/complaints` | `{ lotId, targetId, type, description, images?: [url], attachChat? }` → `201 Complaint`. `description` — 10…2000 символов; `images` — до 5 скриншотов, загруженных через `POST /uploads`; `attachChat` — приложить копию последних 30 сообщений переписки с этим пользователем. Ошибки: `409 lot_not_finished`, `403 not_participant`, `409 already_complained`, `429 rate_limited`, `400 validation` (тип не подходит к паре, себя и т. п.) |
+| GET | `/complaints?page=` | `{ complaints: [Complaint], total, page, pageSize, totalPages }` — поданные мной и на меня, свежие сверху |
+| GET | `/complaints/{id}` | `Complaint`. Автор видит всё; тот, на кого жаловались, — без описания и доказательств (`mine: false`); остальным — `404` |
+
+```
+Complaint = { id, lotId, lotTitle, type, typeLabel, status: open|accepted|rejected, author: { id, username, name },
+              target: { id, username, name }, description?, images?: [{ url, thumb }], messages?: [ComplaintMessage],
+              messagesCount, createdAt, resolvedAt?, resolvedBy?, resolution?, ratingDelta?, sanction?: freeze|block,
+              sanctionUntil?, mine }
+ComplaintMessage = { id, senderId (null — системное), kind, body, createdAt }
+```
+В ответе `GET /lots/{id}` у завершённого или отменённого лота есть `myComplaintId`, если я уже жаловался по нему.
+Пока по лоту есть нерассмотренная жалоба, сделка не засчитывается автоматически.
+
 ## Админ-панель (`/api/admin/*`, только роль `admin`)
 
 Без сессии — `401`, с ролью `user` — `403 forbidden`. Роль проверяется по БД при каждом запросе, поэтому снятие
@@ -435,6 +463,24 @@ Notification = { id, type, title, body, lotId?, dialogId?, complaintId?, count, 
 
 `AdminUser = { id, username, name, dormId, createdAt, role, rating, frozen, frozenAuto, blocked, blockedAt, blockedReason?, blockedBy?,
 frozenAt, frozenUntil?, frozenReason?, frozenBy?, lotsCount, bidsCount, lastActivity }`.
+
+### Жалобы на участников торгов
+| Метод | Путь | Описание |
+|---|---|---|
+| GET | `/admin/complaints` | Query: `status` (`open`/`accepted`/`rejected`), `type`, `userId` (поданные пользователем и на него), `lotId` → `{ complaints: [Complaint], … }`; открытые — по очереди (старые сверху), остальные — свежие сверху |
+| GET | `/admin/complaints/{id}` | `Complaint` со всеми доказательствами (описание, скриншоты, копия переписки) |
+| POST | `/admin/complaints/{id}/resolve` | `{ decision: "accept"\|"reject", comment, penalty?, sanction?: ""\|"freeze"\|"block", freezeDays? \| freezeUntil? }` → `Complaint`. `comment` обязателен — его видят обе стороны. Повторно — `409 already_resolved` |
+
+Последствия принятой жалобы применяются **автоматически, в той же транзакции**:
+* `penalty` (по умолчанию `true`) — списание рейтинга: для `no_contact` незакрытая сделка по лоту признаётся сорванной
+  (`−ratingDealPenalty`), для остальных типов (и если сделка уже закрыта) — `−ratingComplaintPenalty`. Списание может
+  вызвать автозаморозку;
+* `sanction: "freeze"` — заморозка на `freezeDays`/до `freezeUntil` (без срока — бессрочно); если пользователь уже заморожен
+  (например, только что автоматически), назначается срок; `"block"` — блокировка с отзывом сессий и закрытием WebSocket.
+
+Обе стороны получают уведомление `complaint_result` с решением и комментарием. В журнале — `complaint.created` и
+`complaint.resolved` (тип, решение, списание, санкция), в истории рейтинга — запись со ссылкой на жалобу.
+Подтверждённые жалобы считаются в `complaints` статистики пользователя.
 
 ### Жалобы на чат
 Администратор читает чужую переписку **только при наличии жалобы**: других путей к диалогам пользователей нет. Каждое чтение
