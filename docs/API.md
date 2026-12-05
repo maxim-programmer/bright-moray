@@ -258,6 +258,8 @@ antiSnipeWindowSec?, antiSnipeExtendSec?`): автор присылает лот
 | `chat_read` | `dialogId, readId, dialogUnread, unread` | я прочитал диалог в другой вкладке |
 | `chat_peer_read` | `dialogId, userId, readId` | собеседник прочитал диалог до сообщения `readId` |
 | `chat_dialog` | `dialog` | диалог изменился (блокировка собеседника) |
+| `notification` | `notification, unread?` | новое уведомление или обновлённая группа (см. «Уведомления»); `unread` — всего непрочитанных |
+| `notifications_read` | `id, lot?, unread` | уведомление `id` прочитано на другой вкладке; `id = 0` — прочитаны все (`lot` — только по этому лоту) |
 | `error` | `code, message, reqId?, lotId?, dialogId?` | отказ; коды REST (`bid_too_low`, `lot_closed`, …) и служебные: `bad_json`, `bad_request`, `validation`, `unauthorized`, `unknown_type`, `not_found`, `too_many_subscriptions`, `rate_limited`, `internal`; для чата — см. «Внутренний чат» |
 
 `lot` в событиях — публичное состояние `{ id, status, currentPrice, minBid, bidsCount, leaderId, endsAt }`,
@@ -315,6 +317,43 @@ Message = { id, dialogId, senderId|null, kind: "text"|"system", body, lotId?, cr
 
 Событие `chat_message` приходит обоим участникам на все их открытые вкладки, кроме вкладки-отправителя (она получает
 `chat_sent`); сообщения одного диалога приходят в порядке записи в БД.
+
+## Уведомления (нужна сессия)
+Хранятся в БД и приходят по WebSocket (`notification`) во все открытые вкладки получателя; без открытых вкладок
+ждут его в списке. Создаются в той же транзакции, что и событие, поэтому не теряются и не дублируются.
+
+```
+Notification = { id, type, title, body, lotId?, dialogId?, complaintId?, count, createdAt, updatedAt, read }
+```
+| `type` | Кому и когда |
+|---|---|
+| `outbid` | прежнему лидеру: его ставку перебили |
+| `auction_extended` | остальным участникам: поздняя ставка продлила аукцион (антиснайп) |
+| `auction_won` / `lot_sold` | победителю / продавцу по итогам аукциона (`dialogId` — их диалог) |
+| `lot_unsold` | продавцу: аукцион завершён без ставок |
+| `lot_approved` / `lot_rejected` | автору по итогам модерации; в отклонении — причина |
+| `deal_confirmed` | стороне сделки: вторая сторона подтвердила сделку / сделка не состоялась |
+| `complaint_result` | автору жалобы и тому, на кого жаловались: решение администратора (`complaintId`) |
+| `rating_changed` | изменение рейтинга (с причиной) |
+| `account_frozen` / `account_unfrozen` | заморозка и её снятие — **обязательные**, отключить нельзя |
+
+**Группировка.** Серия однотипных событий по одному лоту («вас перебили», «аукцион продлён») не плодит уведомления:
+пока уведомление не прочитано, новое событие обновляет его — растёт `count`, меняются текст и `updatedAt`
+(список сортируется по `updatedAt`). После прочтения следующее событие создаёт новое уведомление.
+
+| Метод | Путь | Тело / ответ |
+|---|---|---|
+| GET | `/notifications?limit=&offset=` | `{ notifications: [Notification], unread, hasMore }` — свежие сверху; `limit` по умолчанию 20, максимум 50 |
+| GET | `/notifications/unread` | `{ unread }` — для счётчика на колокольчике |
+| POST | `/notifications/{id}/read` | → `{ unread }`; чужое или несуществующее — `404` |
+| POST | `/notifications/read-all` | `{ lotId? }` → `{ unread }` — прочитать все (или все по лоту: клиент вызывает это, открыв страницу лота, — ставки там видны вживую, и уведомления по нему дублировать незачем) |
+| GET | `/notifications/settings` | `{ types: [{ type, label, mandatory }], disabled: [type] }` |
+| PUT | `/notifications/settings` | `{ disabled: [type] }` → как GET. Отключённые типы не создаются вовсе; неизвестные и обязательные типы игнорируются |
+
+**Хранение.** Раз в час сервер удаляет прочитанные уведомления старше 30 суток и любые старше 60 суток.
+
+**Куда ведёт уведомление** (так делает фронтенд): `complaintId` → страница жалобы, `lotId` → страница лота,
+`dialogId` → диалог в чате, рейтинг и заморозка → профиль.
 
 ## Админ-панель (`/api/admin/*`, только роль `admin`)
 
