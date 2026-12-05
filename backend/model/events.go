@@ -49,6 +49,9 @@ const (
 	EvChatReportResolved = "chat.report_resolved" // жалоба рассмотрена администратором
 	EvChatAdminRead      = "chat.admin_read"      // администратор прочитал переписку (каждый доступ)
 
+	EvComplaintCreated  = "complaint.created"  // жалоба на пользователя по лоту
+	EvComplaintResolved = "complaint.resolved" // администратор принял или отклонил жалобу
+
 	EvAdminCLICreated  = "admin.cli_created"  // учётная запись создана командой make admin-create
 	EvAdminCLIPromoted = "admin.cli_promoted" // существующий пользователь повышен до администратора
 	EvAdminCLIDemoted  = "admin.cli_demoted"  // роль администратора снята
@@ -97,6 +100,8 @@ var EventLabels = []struct{ Type, Label string }{
 	{EvChatReportCreated, "Жалоба на диалог"},
 	{EvChatReportResolved, "Жалоба на диалог рассмотрена"},
 	{EvChatAdminRead, "Администратор прочитал переписку"},
+	{EvComplaintCreated, "Жалоба подана"},
+	{EvComplaintResolved, "Жалоба рассмотрена"},
 	{EvAdminCLICreated, "Администратор создан (терминал)"},
 	{EvAdminCLIPromoted, "Пользователь назначен администратором (терминал)"},
 	{EvAdminCLIDemoted, "Роль администратора снята (терминал)"},

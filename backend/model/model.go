@@ -94,6 +94,8 @@ type Lot struct {
 	BidsCount      int      `json:"bidsCount"`
 	LeaderID       *int64   `json:"leaderId"`
 	MyMaxBid       int      `json:"myMaxBid"` // 0 — если ставок нет или не авторизован
+	// MyComplaintID — моя жалоба по этому лоту (одна на лот): после окончания торгов
+	MyComplaintID *int64 `json:"myComplaintId,omitempty"`
 	CreatedAt      int64    `json:"createdAt"`
 	EndsAt         int64    `json:"endsAt"`
 	Status         string   `json:"status"` // pending | approved | rejected | active | finished | cancelled (active — уже с учётом ends_at)

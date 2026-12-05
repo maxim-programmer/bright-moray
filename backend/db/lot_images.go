@@ -88,7 +88,8 @@ func insertImages(ctx context.Context, tx *sql.Tx, lotID int64, first int, imgs 
 	return nil
 }
 
-// Unreferenced оставляет из imgs только те файлы, на которые не ссылается ни один лот, —
+// Unreferenced оставляет из imgs только те файлы, на которые не ссылается ни один лот и ни одна жалоба
+// (скриншот мог попасть и туда), —
 // их можно безопасно удалить с диска. При ошибке БД файл считается нужным: лишний файл
 // на диске лучше потерянной картинки.
 func (q *Queries) Unreferenced(ctx context.Context, imgs []model.LotImage) []model.LotImage {
@@ -98,6 +99,9 @@ func (q *Queries) Unreferenced(ctx context.Context, imgs []model.LotImage) []mod
 		err := q.db.QueryRowContext(ctx, `
 			SELECT EXISTS (
 				SELECT 1 FROM lot_images
+				WHERE path IN ($1, $2) OR thumb_path IN ($1, $2)
+			) OR EXISTS (
+				SELECT 1 FROM complaint_images
 				WHERE path IN ($1, $2) OR thumb_path IN ($1, $2)
 			)`, im.URL, im.Thumb).Scan(&used)
 		if err == nil && !used {

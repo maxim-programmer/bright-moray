@@ -158,29 +158,29 @@ func completeDeal(ctx context.Context, tx *sql.Tx, d lockedDeal, s model.Setting
 }
 
 // failDeal закрывает сделку как сорванную по вине guilty (решение администратора по жалобе):
-// с сорвавшего списывается рейтинг, обе стороны получают уведомление.
-func failDeal(ctx context.Context, tx *sql.Tx, lotID, guilty, adminID, complaintID int64, s model.Settings) (Outcome, error) {
-	var out Outcome
+// с сорвавшего списывается рейтинг. failed = false — незакрытой сделки с его участием нет
+// (тогда вызывающий списывает рейтинг как за обычную жалобу). delta — сколько списано.
+func failDeal(ctx context.Context, tx *sql.Tx, lotID, guilty, adminID, complaintID int64, s model.Settings) (out Outcome, failed bool, delta int, err error) {
 	d, err := lockDeal(ctx, tx, lotID)
 	if errors.Is(err, ErrNotFound) {
-		return out, nil // сделки нет (например, лот завершился до появления сделок)
+		return out, false, 0, nil // сделки нет (например, лот завершился до появления сделок)
 	}
 	if err != nil {
-		return out, err
+		return out, false, 0, err
 	}
 	if d.Status != model.DealPending || (guilty != d.Seller && guilty != d.Buyer) {
-		return out, nil // уже закрыта или виноват не участник: рейтинг сделки не трогаем
+		return out, false, 0, nil // уже закрыта или виноват не участник
 	}
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE deals SET status = 'failed', closed_at = clock_timestamp(), failed_user_id = $2 WHERE lot_id = $1`,
 		lotID, guilty); err != nil {
-		return out, mapErr(err)
+		return out, false, 0, mapErr(err)
 	}
 	if err := insertEvent(ctx, tx, EventInput{
 		Type: model.EvDealFailed, UserID: guilty, ActorID: adminID, LotID: lotID, ByAdmin: adminID > 0,
 		Details: map[string]any{"title": d.Title, "complaintId": complaintID},
 	}); err != nil {
-		return out, err
+		return out, false, 0, err
 	}
 	if s.RatingDealPenalty > 0 {
 		o, err := changeRating(ctx, tx, s, RatingInput{
@@ -189,11 +189,12 @@ func failDeal(ctx context.Context, tx *sql.Tx, lotID, guilty, adminID, complaint
 			LotID:  lotID, ComplaintID: complaintID, ActorID: adminID,
 		})
 		if err != nil {
-			return out, err
+			return out, false, 0, err
 		}
 		out.Merge(o)
+		delta = -s.RatingDealPenalty
 	}
-	return out, nil
+	return out, true, delta, nil
 }
 
 // cancelDeal отменяет незакрытую сделку (итог аукциона аннулирован).
@@ -258,12 +259,13 @@ func dealState(ctx context.Context, ex chatDB, lotID, viewer int64) (*model.Deal
 }
 
 // autoConfirmSQL — незакрытые сделки, которые одна сторона подтвердила больше model.DealAutoConfirmDays
-// суток назад, а вторая так и не ответила.
+// суток назад, а вторая так и не ответила. Пока по лоту есть нерассмотренная жалоба, сделка ждёт решения.
 const autoConfirmSQL = `
 	SELECT d.lot_id FROM deals d
 	WHERE d.status = 'pending'
 	  AND (d.seller_confirmed_at IS NULL) <> (d.buyer_confirmed_at IS NULL)
-	  AND COALESCE(d.seller_confirmed_at, d.buyer_confirmed_at) <= clock_timestamp() - make_interval(days => $1)`
+	  AND COALESCE(d.seller_confirmed_at, d.buyer_confirmed_at) <= clock_timestamp() - make_interval(days => $1)
+	  AND NOT EXISTS (SELECT 1 FROM complaints c WHERE c.lot_id = d.lot_id AND c.status = 'open')`
 
 // AutoConfirmDeals засчитывает сделки, по которым вторая сторона молчит дольше срока.
 // При ошибке возвращает то, что успело закрыться.

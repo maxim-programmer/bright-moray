@@ -261,6 +261,7 @@ func SetupRoutes(mux *http.ServeMux, h *Handler) {
 
 	setupChatRoutes(mux, h)
 	setupNotificationRoutes(mux, h)
+	setupComplaintRoutes(mux, h)
 	setupAdminRoutes(mux, h)
 
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {

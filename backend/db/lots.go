@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -284,6 +285,17 @@ func (q *Queries) getLotRaw(ctx context.Context, viewer, id int64) (model.Lot, e
 				}
 				l.Contact = &c
 			}
+		}
+	}
+	// моя жалоба по лоту: после окончания торгов участник может подать одну
+	if viewer > 0 && (l.Status == model.StatusFinished || l.Status == model.StatusCancelled) {
+		var cid int64
+		switch e := q.db.QueryRowContext(ctx,
+			`SELECT id FROM complaints WHERE lot_id = $1 AND author_id = $2`, id, viewer).Scan(&cid); {
+		case e == nil:
+			l.MyComplaintID = &cid
+		case !errors.Is(e, sql.ErrNoRows):
+			return l, e
 		}
 	}
 	if l.Images, err = lotImages(ctx, q.db, id); err != nil {

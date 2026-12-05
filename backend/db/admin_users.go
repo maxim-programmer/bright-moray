@@ -159,10 +159,17 @@ func (q *Queries) BlockUser(ctx context.Context, adminID, userID int64, reason s
 		return err
 	}
 	defer tx.Rollback()
+	if err := blockUser(ctx, tx, adminID, userID, reason, nil); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
 
+// blockUser — блокировка внутри транзакции; extra дополняет запись журнала (например, id жалобы).
+func blockUser(ctx context.Context, tx *sql.Tx, adminID, userID int64, reason string, extra map[string]any) error {
 	var role string
 	var blocked bool
-	err = tx.QueryRowContext(ctx,
+	err := tx.QueryRowContext(ctx,
 		`SELECT role, blocked_at IS NOT NULL FROM users WHERE id = $1 FOR UPDATE`, userID).Scan(&role, &blocked)
 	if err != nil {
 		return mapErr(err)
@@ -184,13 +191,13 @@ func (q *Queries) BlockUser(ctx context.Context, adminID, userID int64, reason s
 		WHERE user_id = $1 AND revoked_at IS NULL`, userID, RevokeBlocked); err != nil {
 		return err
 	}
-	if err := insertEvent(ctx, tx, EventInput{
-		Type: model.EvUserBlocked, UserID: userID, ActorID: adminID, ByAdmin: true,
-		Details: map[string]any{"reason": reason},
-	}); err != nil {
-		return err
+	d := map[string]any{"reason": reason}
+	for k, v := range extra {
+		d[k] = v
 	}
-	return tx.Commit()
+	return insertEvent(ctx, tx, EventInput{
+		Type: model.EvUserBlocked, UserID: userID, ActorID: adminID, ByAdmin: true, Details: d,
+	})
 }
 
 // UnblockUser снимает блокировку.
@@ -226,16 +233,24 @@ func (q *Queries) UnblockUser(ctx context.Context, adminID, userID int64) error 
 // лотов и не пишет в чат. until — когда заморозка снимется сама (нулевое — бессрочно, до решения
 // администратора). Администратора заморозить нельзя. Пользователь получает уведомление.
 func (q *Queries) FreezeUser(ctx context.Context, adminID, userID int64, reason string, until time.Time) (Outcome, error) {
-	var out Outcome
 	tx, err := q.db.BeginTx(ctx, nil)
 	if err != nil {
-		return out, err
+		return Outcome{}, err
 	}
 	defer tx.Rollback()
+	out, err := freezeUser(ctx, tx, adminID, userID, reason, until, nil)
+	if err != nil {
+		return Outcome{}, err
+	}
+	return out, tx.Commit()
+}
 
+// freezeUser — заморозка внутри транзакции; extra дополняет запись журнала.
+func freezeUser(ctx context.Context, tx *sql.Tx, adminID, userID int64, reason string, until time.Time, extra map[string]any) (Outcome, error) {
+	var out Outcome
 	var role string
 	var frozen bool
-	err = tx.QueryRowContext(ctx,
+	err := tx.QueryRowContext(ctx,
 		`SELECT role, `+frozenNowSQL+` FROM users u WHERE id = $1 FOR UPDATE`, userID).Scan(&role, &frozen)
 	if err != nil {
 		return out, mapErr(err)
@@ -255,6 +270,9 @@ func (q *Queries) FreezeUser(ctx context.Context, adminID, userID int64, reason 
 	if !until.IsZero() {
 		d["until"] = ms(until)
 	}
+	for k, v := range extra {
+		d[k] = v
+	}
 	if err := insertEvent(ctx, tx, EventInput{
 		Type: model.EvUserFrozen, UserID: userID, ActorID: adminID, ByAdmin: true, Details: d,
 	}); err != nil {
@@ -268,7 +286,7 @@ func (q *Queries) FreezeUser(ctx context.Context, adminID, userID int64, reason 
 		return out, err
 	}
 	out.addNote(note)
-	return out, tx.Commit()
+	return out, nil
 }
 
 // freezeBody — текст уведомления о заморозке. Дата — в UTC+3 (сервис работает в одном городе);
