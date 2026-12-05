@@ -6,8 +6,14 @@ const (
 	EvUserLogin      = "user.login"
 	EvUserBlocked    = "user.blocked"
 	EvUserUnblocked  = "user.unblocked"
-	EvUserFrozen     = "user.frozen"   // чат закрыт для пользователя (заморозка)
-	EvUserUnfrozen   = "user.unfrozen" // заморозка снята
+	EvUserFrozen     = "user.frozen"      // аккаунт заморожен (вручную или автоматически из-за рейтинга)
+	EvUserUnfrozen   = "user.unfrozen"    // заморозка снята (администратором или по истечении срока)
+	EvUserFreezeTerm = "user.freeze_term" // администратор назначил или изменил срок заморозки
+	EvRatingChanged  = "user.rating_changed"
+
+	EvDealConfirmed = "deal.confirmed" // сторона подтвердила, что сделка состоялась
+	EvDealCompleted = "deal.completed" // сделка состоялась
+	EvDealFailed    = "deal.failed"    // сделка сорвана
 
 	EvLotCreated     = "lot.created"
 	EvLotUpdated     = "lot.updated"
@@ -57,6 +63,11 @@ var EventLabels = []struct{ Type, Label string }{
 	{EvUserUnblocked, "Пользователь разблокирован"},
 	{EvUserFrozen, "Пользователь заморожен"},
 	{EvUserUnfrozen, "Пользователь разморожен"},
+	{EvUserFreezeTerm, "Срок заморозки изменён"},
+	{EvRatingChanged, "Изменение рейтинга"},
+	{EvDealConfirmed, "Сторона подтвердила сделку"},
+	{EvDealCompleted, "Сделка состоялась"},
+	{EvDealFailed, "Сделка сорвана"},
 	{EvLotCreated, "Лот создан"},
 	{EvLotUpdated, "Лот изменён"},
 	{EvLotImages, "Фото лота изменены"},

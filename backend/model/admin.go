@@ -12,6 +12,7 @@ type AdminUser struct {
 	FrozenAt      *int64 `json:"frozenAt"`
 	FrozenReason  string `json:"frozenReason,omitempty"`
 	FrozenBy      *int64 `json:"frozenBy,omitempty"`
+	FrozenAuto    bool   `json:"frozenAuto"` // заморожен автоматически из-за низкого рейтинга
 	LotsCount     int    `json:"lotsCount"`
 	BidsCount     int    `json:"bidsCount"`
 	LastActivity  *int64 `json:"lastActivity"`
@@ -22,6 +23,7 @@ type UserFilter struct {
 	Q       string // ID, имя или никнейм
 	Role    string // user | admin | ""
 	Blocked string // "true" | "false" | ""
+	Frozen  string // "true" | "false" | "auto" (заморожены автоматически) | ""
 }
 
 // UserBid — ставка пользователя вместе с лотом (для истории ставок пользователя).
@@ -71,6 +73,14 @@ type Settings struct {
 	// активен; остальные лоты публикуются сразу. Администратор модерации не подвергается.
 	ModerationMinAuctions int `json:"moderationMinAuctions"` // новичок: проведено (завершено) аукционов меньше N; 0 — признак выключен
 	ModerationLotsPerHour int `json:"moderationLotsPerHour"` // K-й и каждый следующий лот за час (считая новый) — на проверку; 0 — признак выключен
+
+	// Рейтинг. Начисляется за состоявшиеся сделки, списывается за сорванные и за подтверждённые жалобы.
+	// Опустился ниже порога — аккаунт замораживается автоматически, срок назначает администратор.
+	RatingStart            int `json:"ratingStart"`            // стартовый буфер нового пользователя
+	RatingDealReward       int `json:"ratingDealReward"`       // + обеим сторонам за состоявшуюся сделку
+	RatingDealPenalty      int `json:"ratingDealPenalty"`      // − сорвавшему сделку
+	RatingComplaintPenalty int `json:"ratingComplaintPenalty"` // − за подтверждённую жалобу
+	RatingFreezeBelow      int `json:"ratingFreezeBelow"`      // рейтинг ниже — автозаморозка
 }
 
 // Границы значений настроек.
@@ -79,7 +89,28 @@ const (
 	MaxSettingModerationLots     = 1_000
 	DefaultModerationMinAuctions = 3
 	DefaultModerationLotsPerHour = 5
+
+	MaxSettingRating              = 1_000
+	MaxSettingRatingStep          = 100
+	DefaultRatingStart            = 10 // совпадает с DEFAULT колонки users.rating (миграция 013)
+	DefaultRatingDealReward       = 2
+	DefaultRatingDealPenalty      = 5
+	DefaultRatingComplaintPenalty = 3
+	DefaultRatingFreezeBelow      = 0
 )
+
+// DefaultSettings — значения, действующие, пока администратор их не менял.
+func DefaultSettings() Settings {
+	return Settings{
+		ModerationMinAuctions:  DefaultModerationMinAuctions,
+		ModerationLotsPerHour:  DefaultModerationLotsPerHour,
+		RatingStart:            DefaultRatingStart,
+		RatingDealReward:       DefaultRatingDealReward,
+		RatingDealPenalty:      DefaultRatingDealPenalty,
+		RatingComplaintPenalty: DefaultRatingComplaintPenalty,
+		RatingFreezeBelow:      DefaultRatingFreezeBelow,
+	}
+}
 
 // Validate проверяет согласованность настроек; возвращает текст ошибки или "".
 func (s Settings) Validate() string {
@@ -88,6 +119,18 @@ func (s Settings) Validate() string {
 		return "Модерация новичков: число аукционов от 0 до 100 000"
 	case s.ModerationLotsPerHour < 0 || s.ModerationLotsPerHour > MaxSettingModerationLots:
 		return "Модерация при частом создании: число лотов за час от 0 до 1 000"
+	case s.RatingStart < 0 || s.RatingStart > MaxSettingRating:
+		return "Стартовый рейтинг: от 0 до 1 000"
+	case s.RatingDealReward < 0 || s.RatingDealReward > MaxSettingRatingStep:
+		return "Начисление за сделку: от 0 до 100"
+	case s.RatingDealPenalty < 0 || s.RatingDealPenalty > MaxSettingRatingStep:
+		return "Списание за сорванную сделку: от 0 до 100"
+	case s.RatingComplaintPenalty < 0 || s.RatingComplaintPenalty > MaxSettingRatingStep:
+		return "Списание за подтверждённую жалобу: от 0 до 100"
+	case s.RatingFreezeBelow < -MaxSettingRating || s.RatingFreezeBelow > MaxSettingRating:
+		return "Порог заморозки: от −1 000 до 1 000"
+	case s.RatingFreezeBelow > s.RatingStart:
+		return "Порог заморозки не может быть выше стартового рейтинга: новые пользователи замораживались бы сразу"
 	}
 	return ""
 }

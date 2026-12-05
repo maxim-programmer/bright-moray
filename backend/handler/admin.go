@@ -95,10 +95,7 @@ func (h *Handler) logEvent(r *http.Request, e db.EventInput) {
 // defaultSettings — значения, пока администратор их не менял. Параметры аукционов (шаг, длительность,
 // антиснайп) сюда не входят: их задаёт автор лота.
 func (h *Handler) defaultSettings() model.Settings {
-	return model.Settings{
-		ModerationMinAuctions: model.DefaultModerationMinAuctions,
-		ModerationLotsPerHour: model.DefaultModerationLotsPerHour,
-	}
+	return model.DefaultSettings()
 }
 
 func (h *Handler) settings(ctx context.Context) (model.Settings, error) {

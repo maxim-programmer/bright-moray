@@ -25,7 +25,11 @@ type User struct {
 	CreatedAt int64  `json:"createdAt"`
 	Role      string `json:"role"`   // user | admin
 	Blocked   bool   `json:"-"`      // заблокированный пользователь не может войти и пользоваться сервисом
-	Frozen    bool   `json:"frozen"` // замороженный пользователь входит и работает, но не может писать в чат
+	Frozen    bool   `json:"frozen"` // замороженный пользователь входит и смотрит, но не делает ставок, не создаёт лотов и не пишет в чат
+	// FrozenUntil — когда заморозка снимется сама (мс Unix; nil — бессрочно или не заморожен)
+	FrozenUntil  *int64 `json:"frozenUntil,omitempty"`
+	FrozenReason string `json:"frozenReason,omitempty"`
+	Rating       int    `json:"rating"`
 }
 
 // IsAdmin сообщает, что у пользователя роль администратора.
@@ -58,6 +62,7 @@ type Contact struct {
 	Name     string `json:"name"`
 	UserID   int64  `json:"userId"`             // с ним можно открыть диалог: POST /api/chat/dialogs { userId }
 	DialogID *int64 `json:"dialogId,omitempty"` // диалог уже есть (создаётся автоматически после аукциона)
+	Deal     *DealState `json:"deal,omitempty"`  // сделка по лоту глазами смотрящего
 }
 
 // MaxLotImages — сколько фото можно прикрепить к одному лоту.
@@ -123,8 +128,9 @@ type Stats struct {
 	Participated int `json:"participated"`
 	Won          int `json:"won"`
 	Sold         int `json:"sold"`
-	Rating       int `json:"rating"` // won + sold
-	Complaints   int `json:"complaints"`
+	Rating       int `json:"rating"`     // текущий рейтинг (см. RatingChange)
+	Deals        int `json:"deals"`      // состоявшиеся сделки (подтверждены обеими сторонами)
+	Complaints   int `json:"complaints"` // подтверждённые жалобы на пользователя
 }
 
 // PublicProfile — профиль, доступный другим пользователям. В нём нет внутренних
@@ -143,6 +149,7 @@ type PublicProfileStats struct {
 	Lots         int `json:"lots"`
 	Won          int `json:"won"`
 	Rating       int `json:"rating"`
+	Deals        int `json:"deals"`      // состоявшиеся сделки
 	Complaints   int `json:"complaints"` // только подтверждённые жалобы
 }
 
@@ -182,9 +189,10 @@ func BlockedMessage(reason string) string {
 	return base + ".\nПричина: " + reason
 }
 
-// FrozenMessage — текст ошибки account_frozen (замороженный аккаунт не может писать в чат).
+// FrozenMessage — текст ошибки account_frozen: замороженный аккаунт не делает ставок, не создаёт
+// лотов и не пишет в чат.
 func FrozenMessage(reason string) string {
-	const base = "Ваш аккаунт заморожен администратором: писать в чате нельзя"
+	const base = "Ваш аккаунт заморожен: ставки, создание лотов и сообщения в чате недоступны"
 	if reason == "" {
 		return base
 	}

@@ -23,8 +23,13 @@ func (h *Handler) AdminGetSettings(w http.ResponseWriter, r *http.Request, _ int
 }
 
 type settingsReq struct {
-	ModerationMinAuctions *int `json:"moderationMinAuctions"`
-	ModerationLotsPerHour *int `json:"moderationLotsPerHour"`
+	ModerationMinAuctions  *int `json:"moderationMinAuctions"`
+	ModerationLotsPerHour  *int `json:"moderationLotsPerHour"`
+	RatingStart            *int `json:"ratingStart"`
+	RatingDealReward       *int `json:"ratingDealReward"`
+	RatingDealPenalty      *int `json:"ratingDealPenalty"`
+	RatingComplaintPenalty *int `json:"ratingComplaintPenalty"`
+	RatingFreezeBelow      *int `json:"ratingFreezeBelow"`
 }
 
 // AdminUpdateSettings меняет присланные настройки; остальные остаются прежними.
@@ -50,6 +55,11 @@ func (h *Handler) AdminUpdateSettings(w http.ResponseWriter, r *http.Request, ad
 	}
 	apply("moderationMinAuctions", &next.ModerationMinAuctions, req.ModerationMinAuctions)
 	apply("moderationLotsPerHour", &next.ModerationLotsPerHour, req.ModerationLotsPerHour)
+	apply("ratingStart", &next.RatingStart, req.RatingStart)
+	apply("ratingDealReward", &next.RatingDealReward, req.RatingDealReward)
+	apply("ratingDealPenalty", &next.RatingDealPenalty, req.RatingDealPenalty)
+	apply("ratingComplaintPenalty", &next.RatingComplaintPenalty, req.RatingComplaintPenalty)
+	apply("ratingFreezeBelow", &next.RatingFreezeBelow, req.RatingFreezeBelow)
 	if msg := next.Validate(); msg != "" {
 		writeError(w, http.StatusBadRequest, "validation", msg)
 		return
