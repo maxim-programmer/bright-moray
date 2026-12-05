@@ -111,6 +111,7 @@ durationSec, antiSnipeWindowSec, antiSnipeExtendSec, startsAt|null, hidden?, mod
 | GET | `/lots` | Каталог (только опубликованные лоты). Query: `category`, `sub`, `q`, `status` (`active` по умолчанию, `finished`, `all`), `sort`, `priceMin`, `priceMax`, `dormId`, `page`. → `{ lots, page, totalPages, total }`, 20 на страницу |
 | GET | `/lots/{id}` | Один лот |
 | POST | `/lots` | Создать лот (сессия) → 201 `Lot`: `pending` (заявка на модерацию; аукцион начнётся после одобрения администратором) или сразу `active`, если модерация не требуется |
+| PUT | `/lots/{id}` | Редактировать (только автор) → `{ lot, changed, resubmitted }`, см. «Редактирование лота автором» |
 | DELETE | `/lots/{id}` | Отменить: только автор, только активный и **без ставок** → `Lot` |
 | GET | `/lots/{id}/similar` | До 4 активных лотов той же категории |
 | GET | `/lots/random` | `{ id }` случайного активного (`category`, `sub` опционально), `{ id: null }` если нет |
@@ -161,7 +162,27 @@ durationSec, antiSnipeWindowSec, antiSnipeExtendSec, startsAt|null, hidden?, mod
 публикации без модерации ещё `lot.approved` (`auto: true`, без исполнителя) и `auction.started`.
 Клиенту достаточно смотреть на `status` в ответе `POST /lots`.
 
+### Редактирование лота автором
+`PUT /api/lots/{id}` — тело как у `POST /lots` (`title, description, images, category, subcategory, startPrice, step?, durationSec?,
+antiSnipeWindowSec?, antiSnipeExtendSec?`): автор присылает лот целиком. В `images` — url уже прикреплённых фото и новые url из
+`POST /api/uploads`, порядок — порядок галереи. Те же проверки, что при создании. Ответ `{ lot, changed, resubmitted }`:
+`changed: false` — присланное совпало с текущим; `resubmitted: true` — лот (снова) ушёл на модерацию.
+
+| Статус лота | Что происходит |
+|---|---|
+| `pending` | изменения применяются, лот остаётся в очереди модерации |
+| `rejected`, `approved` | изменения применяются, лот возвращается в `pending`; причина отказа, решение модератора и запланированный старт сбрасываются |
+| `active` без ставок | изменения применяются сразу, аукцион продолжается; новая длительность отсчитывается от `startsAt` (до конца должна остаться хотя бы минута, иначе 400). Если автор — новичок по правилам модерации (`moderationMinAuctions`), аукцион останавливается и лот возвращается в `pending` |
+| `active` со ставками | 409 `has_bids` |
+| `finished`, `cancelled`, снят с публикации | 409 `locked` |
+
+Проверки и запись идут в одной транзакции под блокировкой лота: ставка не проскочит между ними. Подписчики идущего аукциона
+получают по WebSocket `lot_updated` и перечитывают лот. В журнал пишется `lot.updated` (`{ title, changes, previousStatus, status, byAuthor: true }`,
+в `changes` — старое и новое значение каждого изменённого поля, для фото — `{ total, added, removed }`).
+Чужой неопубликованный лот отвечает 404, чужой опубликованный — 403.
+
 ### Фото лота: изменение автором
+Отдельный запрос только для фото (тот же набор фото можно передать и в `PUT /lots/{id}`).
 `PUT /api/lots/{id}/images` `{ images: [url, …] }` → `200 Lot`. Автор задаёт полный набор фото: порядок списка
 становится порядком галереи, первое — главное. Так делается всё: добавить (новый url из `POST /api/uploads`),
 удалить (убрать из списка), переставить, выбрать главное (поставить первым). Если список совпал с текущим, ничего
@@ -229,6 +250,7 @@ durationSec, antiSnipeWindowSec, antiSnipeExtendSec, startsAt|null, hidden?, mod
 | `bid_ok` | `lotId, bid, lot?, extended, now, reqId?` | подтверждение ставки, сделанной через WS (приходит после `bid`) |
 | `lot_finished` | `lotId, lot, now` | аукцион закончился по таймеру сервера |
 | `lot_cancelled` | `lotId, lot, now` | автор отменил лот |
+| `lot_updated` | `lotId, lot?, now` | автор отредактировал лот: перечитайте `GET /lots/{id}`; без `lot` — лот ушёл на модерацию (для остальных 404) |
 | `unsubscribed`, `pong` | `lotId` / `now` | ответы |
 | `chat_sent` | `dialogId, message, now, reqId?` | ответ на `chat_send`: сообщение записано |
 | `chat_message` | `dialogId, message, dialog?, unread?, now` | новое сообщение в диалоге: от собеседника, системное или моё с другой вкладки. `dialog` — диалог глазами получателя (чтобы показать новый диалог в списке), `unread` — всего непрочитанных |
