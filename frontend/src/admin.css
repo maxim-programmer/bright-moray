@@ -106,7 +106,8 @@
 
 .stat-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  /* 150px: семь показателей «Лоты и аукционы» помещаются в одну строку, а не оставляют один на второй */
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: 14px;
   margin-bottom: 24px;
 }
@@ -159,10 +160,28 @@
   white-space: nowrap;
 }
 
+/* Длинные никнеймы и названия без пробелов (до 32 символов) переносятся, а не растягивают таблицу шире
+   экрана. Минимальная ширина не даёт столбцу сжаться до пары букв: если и так не помещается — прокрутка. */
+.admin-table td {
+  overflow-wrap: break-word;
+  min-width: 7em;
+}
+
+.admin-table td .admin-link {
+  overflow-wrap: anywhere;
+}
+
+.admin-table td.num,
+.admin-table td:first-child {
+  min-width: 0;
+}
+
 .admin-table tr:last-child td {
   border-bottom: none;
 }
 
+/* числа — по правому краю, и заголовок столбца тоже: иначе подпись «уезжает» от значений */
+.admin-table th.num,
 .admin-table td.num {
   text-align: right;
   white-space: nowrap;
@@ -190,6 +209,10 @@
   object-fit: cover;
   border-radius: 8px;
   display: block;
+  /* если картинка не загрузилась, подпись alt не вылезает на соседние столбцы */
+  overflow: hidden;
+  background: var(--light);
+  font-size: 0;
 }
 
 .admin-link {
@@ -209,7 +232,7 @@
 
 .kv {
   display: grid;
-  grid-template-columns: 200px 1fr;
+  grid-template-columns: 200px minmax(0, 1fr);
   gap: 8px 16px;
   margin: 0 0 8px;
 }
@@ -388,11 +411,11 @@
 
 @media (max-width: 760px) {
   .lot-admin-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .kv {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 2px;
   }
 
