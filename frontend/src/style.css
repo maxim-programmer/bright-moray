@@ -14,9 +14,12 @@
   --page: #f5f2fb;
   --muted: rgba(21, 21, 21, 0.6);
   --line: #ece6f8;
-  --shadow: 0 4px 14px rgba(36, 24, 78, 0.1);
-  --shadow-hover: 0 10px 26px rgba(36, 24, 78, 0.18);
+  --hairline: rgba(21, 21, 21, 0.08);
+  /* глубина — тонкая линия и мягкая нейтральная тень, без цветного свечения */
+  --shadow: 0 0 0 1px var(--hairline), 0 1px 2px rgba(21, 21, 21, 0.04);
+  --shadow-hover: 0 0 0 1px var(--hairline), 0 8px 24px rgba(21, 21, 21, 0.1);
   --radius: 12px;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 * {
@@ -30,6 +33,13 @@ body {
   background: var(--page);
   color: var(--black);
   line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* цены, таймеры и счётчики — цифрами одной ширины, чтобы не дрожали при обновлении */
+.num,
+.tabular {
+  font-variant-numeric: tabular-nums;
 }
 
 a {
@@ -39,16 +49,17 @@ a {
 
 h1 {
   margin: 0 0 24px;
-  font-size: 34px;
+  font-size: 32px;
   line-height: 1.2;
-  font-weight: 700;
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
 h2 {
-  margin: 0 0 18px;
-  font-size: 24px;
+  margin: 0 0 16px;
+  font-size: 22px;
   line-height: 1.3;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 /* заголовки с длинным никнеймом или названием без пробелов не вылезают за край */
@@ -60,8 +71,8 @@ h3 {
 
 h3 {
   margin: 0;
-  font-size: 18px;
-  font-weight: 700;
+  font-size: 17px;
+  font-weight: 600;
 }
 
 button {
@@ -115,7 +126,6 @@ button {
 .header {
   background: var(--main);
   color: var(--white);
-  box-shadow: var(--shadow);
   position: sticky;
   top: 0;
   z-index: 30;
@@ -124,52 +134,68 @@ button {
 .header-inner {
   max-width: 1360px;
   margin: 0 auto;
-  padding: 12px 20px;
+  min-height: 64px;
+  padding: 12px 24px;
   display: flex;
   align-items: center;
-  gap: 28px;
+  gap: 32px;
 }
 
+/* Логотип: знак «укус» и название */
 .logo {
-  font-size: 20px;
-  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
   white-space: nowrap;
+}
+
+.logo-mark {
+  flex: none;
+  width: 24px;
+  height: 24px;
 }
 
 .nav {
   display: flex;
-  gap: 6px;
+  gap: 4px;
   align-items: center;
-  font-weight: 600;
+  font-size: 15px;
+  font-weight: 500;
   flex: 1;
 }
 
 .nav-link {
-  padding: 8px 14px;
+  padding: 6px 12px;
   border-radius: 8px;
   white-space: nowrap;
+  color: rgba(255, 255, 255, 0.78);
+  transition: background-color 0.15s var(--ease), color 0.15s var(--ease);
 }
 
 .nav-link:hover {
-  background: rgba(255, 255, 255, 0.12);
+  color: var(--white);
+  background: rgba(255, 255, 255, 0.1);
 }
 
 .nav-link.active {
-  background: var(--white);
-  color: var(--main);
+  color: var(--white);
+  background: rgba(255, 255, 255, 0.16);
 }
 
 .nav-user {
   margin-left: 6px;
-  opacity: 0.75;
-  font-weight: 500;
+  opacity: 0.7;
+  font-weight: 400;
 }
 
 .nav-auth {
   display: flex;
   gap: 8px;
   align-items: center;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 /* ================= Кнопки ================= */
@@ -179,17 +205,28 @@ button {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 12px 24px;
-  border: 2px solid var(--main);
-  border-radius: 8px;
+  min-height: 44px;
+  padding: 10px 20px;
+  border: 1px solid var(--main);
+  border-radius: 10px;
   background: var(--main);
   color: var(--white);
   font-family: inherit;
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
-  transition: background 0.15s, color 0.15s, border-color 0.15s;
+  transition: background-color 0.15s var(--ease), color 0.15s var(--ease), border-color 0.15s var(--ease),
+    transform 0.12s var(--ease);
+}
+
+.button:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .button:hover {
@@ -197,15 +234,16 @@ button {
   border-color: var(--dark);
 }
 
+/* второстепенная кнопка: белая с тонкой рамкой, при наведении — лёгкий фиолетовый фон */
 .button.light {
   background: var(--white);
   color: var(--main);
+  border-color: var(--soft);
 }
 
 .button.light:hover {
-  background: var(--main);
-  color: var(--white);
-  border-color: var(--main);
+  background: var(--light);
+  border-color: var(--soft);
 }
 
 .button.ghost {
@@ -221,7 +259,7 @@ button {
 .button.outline-white {
   background: transparent;
   color: var(--white);
-  border: 1px solid var(--white);
+  border: 1px solid rgba(255, 255, 255, 0.5);
 }
 
 .button.outline-white:hover {
@@ -232,26 +270,47 @@ button {
 .button.danger {
   background: var(--white);
   color: var(--danger);
-  border-color: var(--danger);
+  border-color: rgba(214, 69, 108, 0.45);
 }
 
 .button.danger:hover {
-  background: var(--danger);
-  color: var(--white);
+  background: #fdf0f4;
   border-color: var(--danger);
 }
 
 .button.small {
-  padding: 7px 16px;
+  min-height: 34px;
+  padding: 6px 14px;
   font-size: 14px;
+  border-radius: 8px;
+}
+
+/* ссылка-кнопка для опасного действия (удалить) */
+.link.danger-link {
+  color: var(--danger);
+}
+
+.link:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  text-decoration: none;
 }
 
 .button:focus-visible,
 .link:focus-visible,
 .cat-item:focus-visible,
 .page-btn:focus-visible {
-  outline: 3px solid var(--soft);
+  outline: 2px solid var(--main);
   outline-offset: 2px;
+}
+
+.option:focus-visible,
+.chip:focus-visible,
+.cat-toggle:focus-visible,
+.sub-item:focus-visible,
+.segmented button:focus-visible {
+  outline: 2px solid var(--main);
+  outline-offset: 1px;
 }
 
 /* ================= Формы ================= */
@@ -262,7 +321,7 @@ button {
   padding: 32px;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 16px;
   background: var(--white);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
@@ -275,7 +334,7 @@ button {
 .form h1 {
   margin: 0;
   text-align: center;
-  font-size: 30px;
+  font-size: 28px;
 }
 
 .form h2 {
@@ -306,7 +365,7 @@ button {
   border-radius: 8px;
   background: var(--warn-bg);
   color: var(--warn);
-  font-weight: 600;
+  font-weight: 500;
   font-size: 14px;
 }
 
@@ -319,8 +378,8 @@ button {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  font-weight: 600;
-  font-size: 15px;
+  font-weight: 500;
+  font-size: 14px;
 }
 
 .field-row {
@@ -333,13 +392,30 @@ input,
 textarea,
 select {
   width: 100%;
-  padding: 10px 14px;
+  min-height: 44px;
+  padding: 10px 12px;
   border: 1px solid var(--soft);
-  border-radius: 8px;
+  border-radius: 10px;
   font-family: inherit;
   font-size: 15px;
+  font-weight: 400;
   background: var(--white);
   color: var(--black);
+  transition: border-color 0.15s var(--ease), box-shadow 0.15s var(--ease);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: rgba(21, 21, 21, 0.4);
+}
+
+/* флажки и переключатели — своего размера, правила текстовых полей к ним не относятся */
+input[type='checkbox'],
+input[type='radio'] {
+  width: auto;
+  min-height: 0;
+  padding: 0;
+  accent-color: var(--main);
 }
 
 select {
@@ -371,12 +447,12 @@ textarea {
 
 .error {
   color: var(--error);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .success {
   color: var(--good);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 /* Текст с переносами строк от сервера (например, причина блокировки) */
@@ -409,12 +485,20 @@ textarea {
   overflow: hidden;
   background: var(--white);
   box-shadow: var(--shadow);
-  transition: box-shadow 0.15s, transform 0.15s;
+  transition: box-shadow 0.18s var(--ease);
 }
 
 .card:hover {
   box-shadow: var(--shadow-hover);
-  transform: translateY(-2px);
+}
+
+.card:hover .card-title {
+  color: var(--main);
+}
+
+.card:focus-visible {
+  outline: 2px solid var(--main);
+  outline-offset: 2px;
 }
 
 /* Все карточки одной высоты: картинка обрезается под рамку 3:2, а не растягивает её.
@@ -438,26 +522,23 @@ textarea {
 
 .badge {
   position: absolute;
-  top: 10px;
-  left: 10px;
-  padding: 3px 10px;
-  border-radius: 999px;
+  top: 8px;
+  left: 8px;
+  padding: 2px 8px;
+  border-radius: 6px;
   font-size: 12px;
-  font-weight: 700;
-  background: rgba(21, 21, 21, 0.75);
+  font-weight: 500;
+  background: rgba(21, 21, 21, 0.72);
   color: var(--white);
 }
 
-.badge.hot {
-  background: var(--danger);
-}
 
 .badge.finished {
   background: var(--dark);
 }
 
 .card-body {
-  padding: 12px 14px 14px;
+  padding: 12px 16px 16px;
   display: flex;
   flex-direction: column;
   flex: 1;
@@ -465,7 +546,7 @@ textarea {
 
 .card-category {
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 400;
   color: var(--muted);
   margin-bottom: 4px;
   white-space: nowrap;
@@ -474,10 +555,11 @@ textarea {
 }
 
 .card-title {
-  font-weight: 700;
+  font-weight: 500;
   font-size: 15px;
-  line-height: 1.3;
+  line-height: 1.35;
   margin-bottom: 8px;
+  transition: color 0.15s var(--ease);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -486,10 +568,11 @@ textarea {
 }
 
 .card-price {
-  font-weight: 700;
+  font-weight: 600;
   color: var(--main);
   font-size: 20px;
   margin-top: auto;
+  font-variant-numeric: tabular-nums;
 }
 
 .card-meta {
@@ -498,33 +581,70 @@ textarea {
   gap: 8px;
   font-size: 13px;
   color: var(--muted);
-  margin-top: 2px;
+  margin-top: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Подпись времени: до конца меньше часа — цвет срочности */
+.card-meta .soon {
+  color: var(--danger);
+}
+
+/* Показатель профиля: число и подпись */
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 16px 20px;
+  background: var(--page);
+  border-radius: var(--radius);
+}
+
+.stat b {
+  font-size: 26px;
+  line-height: 1.15;
+  font-weight: 600;
+  color: var(--main);
+  font-variant-numeric: tabular-nums;
+}
+
+.stat span {
+  font-size: 14px;
+  color: var(--muted);
 }
 
 /* ================= Главная ================= */
 
 .hero {
   display: grid;
-  grid-template-columns: 1.6fr 1fr;
-  gap: 32px;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 48px;
   align-items: center;
-  padding: 40px;
+  padding: 48px;
   background: var(--white);
   border-radius: 20px;
   box-shadow: var(--shadow);
   margin-bottom: 48px;
 }
 
+.hero.hero-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .hero h1 {
-  font-size: 38px;
-  margin-bottom: 14px;
+  font-size: 40px;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  margin-bottom: 16px;
+  max-width: 14em;
 }
 
 .hero p {
   font-size: 17px;
+  line-height: 1.6;
   color: var(--muted);
-  margin: 0 0 26px;
-  max-width: 560px;
+  margin: 0 0 28px;
+  max-width: 34rem;
 }
 
 .hero-actions {
@@ -533,27 +653,99 @@ textarea {
   flex-wrap: wrap;
 }
 
-.hero-stats {
-  display: grid;
-  gap: 12px;
+.hero .hero-note {
+  margin: 20px 0 0;
+  font-size: 14px;
 }
 
-.stat {
+/* Живой лот в первом экране: фото, текущая ставка и таймер */
+.spotlight {
   display: flex;
   flex-direction: column;
-  padding: 16px 20px;
+  overflow: hidden;
+  border-radius: 16px;
   background: var(--page);
-  border-radius: var(--radius);
+  box-shadow: 0 0 0 1px var(--hairline);
+  transition: box-shadow 0.18s var(--ease);
 }
 
-.stat b {
+.spotlight:hover {
+  box-shadow: 0 0 0 1px var(--soft), 0 8px 24px rgba(21, 21, 21, 0.08);
+}
+
+.spotlight:focus-visible {
+  outline: 2px solid var(--main);
+  outline-offset: 2px;
+}
+
+.spotlight-image {
+  aspect-ratio: 16 / 9;
+  background: var(--light);
+  overflow: hidden;
+}
+
+.spotlight-image img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.spotlight-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 20px 24px 24px;
+}
+
+.spotlight-kicker {
+  font-size: 13px;
+  color: var(--danger);
+}
+
+.spotlight-title {
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.spotlight-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+  margin-top: 4px;
+}
+
+.spotlight-label {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.spotlight-price {
   font-size: 28px;
-  line-height: 1.1;
+  line-height: 1.15;
+  font-weight: 600;
   color: var(--main);
+  font-variant-numeric: tabular-nums;
 }
 
-.stat span {
-  font-size: 14px;
+.spotlight-timer {
+  text-align: right;
+}
+
+/* Таймер аукциона — фирменная деталь: цифры одной ширины, не дрожат каждую секунду */
+.timer-value {
+  font-size: 20px;
+  line-height: 1.3;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.spotlight-meta {
+  font-size: 13px;
   color: var(--muted);
 }
 
@@ -565,7 +757,8 @@ textarea {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  margin-bottom: 18px;
+  gap: 16px;
+  margin-bottom: 16px;
 }
 
 .home-block-head h2 {
@@ -574,26 +767,21 @@ textarea {
 
 .cat-tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: 16px;
 }
 
 .cat-tile {
   display: flex;
   flex-direction: column;
-  padding: 18px 18px 16px;
+  padding: 20px;
   background: var(--white);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
-  border-top: 3px solid var(--main);
 }
 
 .cat-tile-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 8px;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 
 .cat-tile-head:hover .cat-tile-name {
@@ -601,49 +789,34 @@ textarea {
 }
 
 .cat-tile-name {
-  font-weight: 700;
-  font-size: 17px;
+  font-weight: 600;
+  font-size: 16px;
   line-height: 1.3;
-}
-
-.cat-tile-count {
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--main);
-  background: var(--light);
-  border-radius: 999px;
-  padding: 1px 9px;
+  transition: color 0.15s var(--ease);
 }
 
 .cat-tile-subs {
   list-style: none;
-  margin: 0 0 8px;
+  margin: 0;
   padding: 0;
   flex: 1;
 }
 
 .cat-tile-subs a {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
+  display: block;
   padding: 4px 0;
   font-size: 14px;
-  color: var(--black);
-  border-bottom: 1px dashed var(--line);
+  color: rgba(21, 21, 21, 0.75);
 }
 
 .cat-tile-subs a:hover {
   color: var(--main);
 }
 
-.cat-tile-subs span {
-  color: var(--muted);
-  font-size: 13px;
-}
-
 .cat-tile-more {
-  font-size: 13px;
-  font-weight: 600;
+  margin-top: 8px;
+  font-size: 14px;
+  font-weight: 500;
   color: var(--main);
 }
 
@@ -664,10 +837,10 @@ textarea {
   background: var(--white);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
-  padding: 18px;
+  padding: 16px;
   position: sticky;
-  top: 84px;
-  max-height: calc(100vh - 104px);
+  top: 88px;
+  max-height: calc(100vh - 108px);
   overflow-y: auto;
 }
 
@@ -795,15 +968,16 @@ textarea {
 }
 
 .sub-list {
-  margin: 2px 32px 6px 12px;
-  padding-left: 10px;
-  border-left: 2px solid var(--light);
+  margin: 2px 32px 6px 16px;
+  padding-left: 8px;
+  border-left: 1px solid var(--hairline);
 }
 
 .sub-item {
   font-size: 14px;
-  font-weight: 500;
-  padding: 6px 10px;
+  font-weight: 400;
+  min-height: 32px;
+  padding: 4px 10px;
   justify-content: space-between;
 }
 
@@ -817,7 +991,7 @@ textarea {
 
 .catalog-head h1 {
   margin: 0 0 4px;
-  font-size: 30px;
+  font-size: 28px;
 }
 
 .cat-description {
@@ -838,12 +1012,14 @@ textarea {
   gap: 6px;
   padding: 6px 12px;
   border: 1px solid var(--soft);
-  border-radius: 999px;
+  border-radius: 8px;
   background: var(--white);
+  font-family: inherit;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--black);
   cursor: pointer;
+  transition: background-color 0.15s var(--ease), border-color 0.15s var(--ease), color 0.15s var(--ease);
 }
 
 .chip span {
@@ -886,8 +1062,6 @@ textarea {
 
 .random-btn {
   width: 100%;
-  font-size: 16px;
-  padding: 14px;
 }
 
 .segmented {
@@ -903,8 +1077,9 @@ textarea {
   border: none;
   border-radius: 6px;
   background: none;
+  font-family: inherit;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--muted);
   cursor: pointer;
 }
@@ -912,7 +1087,7 @@ textarea {
 .segmented button.selected {
   background: var(--white);
   color: var(--main);
-  box-shadow: 0 1px 4px rgba(36, 24, 78, 0.15);
+  box-shadow: 0 0 0 1px var(--hairline), 0 1px 2px rgba(21, 21, 21, 0.06);
 }
 
 .price-range {
@@ -955,8 +1130,10 @@ textarea {
   border: 1px solid var(--soft);
   border-radius: 8px;
   background: var(--white);
+  font-family: inherit;
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
   color: var(--black);
   cursor: pointer;
 }
@@ -1264,8 +1441,10 @@ textarea {
 .price-big {
   font-size: 40px;
   line-height: 1.2;
-  font-weight: 700;
+  font-weight: 600;
+  letter-spacing: -0.02em;
   color: var(--main);
+  font-variant-numeric: tabular-nums;
 }
 
 .leader {
@@ -1279,8 +1458,9 @@ textarea {
 
 .timer {
   font-size: 20px;
-  font-weight: 700;
-  margin-bottom: 18px;
+  font-weight: 600;
+  margin-bottom: 16px;
+  font-variant-numeric: tabular-nums;
 }
 
 .bid-row {
@@ -1339,9 +1519,13 @@ textarea {
 
 .table th {
   color: var(--muted);
-  font-weight: 600;
+  font-weight: 500;
   font-size: 13px;
-  border-bottom: 2px solid var(--light);
+  border-bottom: 1px solid var(--hairline);
+}
+
+.table td {
+  font-variant-numeric: tabular-nums;
 }
 
 .table tr.top td {
@@ -1352,10 +1536,10 @@ textarea {
 
 .pill {
   display: inline-block;
-  padding: 2px 10px;
-  border-radius: 999px;
+  padding: 2px 8px;
+  border-radius: 6px;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 500;
   background: var(--light);
   color: var(--main);
   white-space: nowrap;
@@ -1409,8 +1593,8 @@ textarea {
   place-items: center;
   background: var(--main);
   color: var(--white);
-  font-size: 32px;
-  font-weight: 700;
+  font-size: 30px;
+  font-weight: 500;
   text-transform: uppercase;
 }
 
@@ -1472,14 +1656,10 @@ textarea {
 }
 
 .count {
-  display: inline-block;
   margin-left: 6px;
-  padding: 0 9px;
-  border-radius: 999px;
-  background: var(--light);
-  color: var(--main);
-  font-size: 14px;
-  vertical-align: middle;
+  color: var(--muted);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
 }
 
 .mini-list {
@@ -1513,7 +1693,7 @@ textarea {
 }
 
 .mini-title {
-  font-weight: 700;
+  font-weight: 500;
   font-size: 15px;
   white-space: nowrap;
   overflow: hidden;
@@ -1672,19 +1852,17 @@ textarea {
     order: 3;
     flex-basis: 100%;
     overflow-x: auto;
+    scrollbar-width: none;
   }
 
   .hero {
     grid-template-columns: minmax(0, 1fr);
-    padding: 28px 22px;
+    gap: 32px;
+    padding: 32px 24px;
   }
 
   .hero h1 {
-    font-size: 28px;
-  }
-
-  .hero-stats {
-    grid-template-columns: repeat(3, 1fr);
+    font-size: 32px;
   }
 
   /* minmax(0, …): иначе столбец растягивается по самому широкому содержимому (длинный никнейм,
@@ -1755,9 +1933,24 @@ textarea {
     font-size: 22px;
   }
 
-  .profile-stats,
-  .hero-stats {
+  .profile-stats {
     grid-template-columns: repeat(2, 1fr);
+  }
+
+  .hero {
+    padding: 24px 16px;
+  }
+
+  .hero h1 {
+    font-size: 28px;
+  }
+
+  .hero-actions .button {
+    flex: 1 1 auto;
+  }
+
+  .spotlight-body {
+    padding: 16px;
   }
 
   .table th,
@@ -1770,11 +1963,11 @@ textarea {
 /* ================= Реалтайм-уведомления на странице лота ================= */
 
 .live-notice {
-  margin: -6px 0 16px;
+  margin: -4px 0 16px;
   padding: 8px 12px;
-  border-radius: var(--radius);
+  border-radius: 8px;
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 500;
   background: var(--light);
   color: var(--main);
 }
@@ -1827,10 +2020,11 @@ textarea {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-weight: 600;
-  font-size: 15px;
+  font-weight: 500;
+  font-size: 14px;
   cursor: pointer;
 }
+
 
 .check input {
   width: auto;
@@ -1900,11 +2094,12 @@ textarea {
   min-width: 84px;
   height: 84px;
   padding: 0 12px;
-  border-radius: 20px;
+  border-radius: 16px;
   background: var(--light);
   color: var(--main);
   font-size: 34px;
-  font-weight: 700;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1947,7 +2142,8 @@ textarea {
 }
 
 .rating-delta {
-  font-weight: 700;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
   font-size: 18px;
   text-align: center;
 }

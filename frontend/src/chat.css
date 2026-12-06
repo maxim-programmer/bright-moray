@@ -24,12 +24,15 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: background 0.15s, transform 0.15s;
+  transition: background-color 0.15s var(--ease), transform 0.12s var(--ease);
 }
 
 .chat-fab:hover {
   background: var(--dark);
-  transform: translateY(-2px);
+}
+
+.chat-fab:active {
+  transform: scale(0.96);
 }
 
 .chat-fab:focus-visible,
@@ -51,7 +54,7 @@
   background: var(--danger);
   color: var(--white);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 22px;
   text-align: center;
   border: 2px solid var(--white);
@@ -237,7 +240,7 @@
   border-radius: 50%;
   background: var(--light);
   color: var(--main);
-  font-weight: 700;
+  font-weight: 600;
   font-size: 17px;
   display: flex;
   align-items: center;
@@ -298,7 +301,7 @@
   background: var(--main);
   color: var(--white);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 20px;
   text-align: center;
 }
@@ -389,7 +392,7 @@
 
 .chat-read {
   margin-left: 4px;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: -2px;
 }
 

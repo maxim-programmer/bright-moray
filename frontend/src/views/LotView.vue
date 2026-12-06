@@ -131,7 +131,7 @@ function applyLot(next, { full = false } = {}) {
   // «Вашу ставку перебили»
   const me = state.user?.id
   if (me && prevLeader === me && merged.leaderId !== me && merged.status === 'active') {
-    showNotice('Вашу ставку перебили! Новая цена — ' + formatMoney(merged.currentPrice), 'bad')
+    showNotice('Вашу ставку перебили, новая цена ' + formatMoney(merged.currentPrice), 'bad')
   }
 }
 
@@ -418,8 +418,8 @@ async function openRandom() {
             <b v-else>ставок пока нет</b>
             <span v-if="isLeader" class="pill good">это вы</span>
           </p>
-          <div v-if="awaitingResult" class="timer">Время вышло — подводим итоги…</div>
-          <div v-else class="timer"><span class="muted">До конца:</span> {{ formatTimeLeft(lot.endsAt) }}</div>
+          <div v-if="awaitingResult" class="timer">Время вышло, подводим итоги…</div>
+          <div v-else class="timer"><span class="muted">До конца</span> {{ formatTimeLeft(lot.endsAt) }}</div>
 
           <div v-if="notice" class="live-notice" :class="notice.kind" role="status">{{ notice.text }}</div>
 
@@ -429,9 +429,9 @@ async function openRandom() {
             <router-link :to="{ path: '/login', query: { redirect: route.fullPath } }"><b>войдите</b></router-link>.
           </div>
           <div v-else-if="isOwner" class="muted">
-            Это ваш лот, делать ставки на него нельзя.
+            Это ваш лот, ставить на него нельзя
           </div>
-          <div v-else-if="isLeader" class="muted">Ваша ставка лидирует — ждём соперников.</div>
+          <div v-else-if="isLeader" class="muted">Ваша ставка сейчас самая высокая</div>
           <template v-else>
             <form class="bid-row" @submit.prevent="submitBid">
               <input v-model="amount" type="number" :placeholder="'От ' + lot.minBid + ' ₽'" />
@@ -524,7 +524,7 @@ async function openRandom() {
     </div>
 
     <h2 class="history-title">История ставок</h2>
-    <div v-if="bids.length === 0" class="muted">Ставок пока нет.</div>
+    <div v-if="bids.length === 0" class="muted">Ставок пока нет</div>
     <table v-else class="table">
       <thead>
         <tr>
@@ -536,7 +536,7 @@ async function openRandom() {
       <tbody>
         <tr v-for="(bid, i) in bids" :key="bid.id" :class="{ top: i === 0 }">
           <td><router-link :to="'/users/' + bid.userId" class="link">{{ bid.username }}</router-link></td>
-          <td><b>{{ formatMoney(bid.amount) }}</b></td>
+          <td class="num"><b>{{ formatMoney(bid.amount) }}</b></td>
           <td>{{ formatDate(bid.createdAt) }}</td>
         </tr>
       </tbody>

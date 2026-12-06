@@ -1,11 +1,17 @@
 <script setup>
-import { ref, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, computed, onMounted } from 'vue'
 import LotCard from '../components/LotCard.vue'
 import { api } from '../api'
-import { state, handleApiError } from '../store'
-
-const router = useRouter()
+import {
+  state,
+  handleApiError,
+  formatMoney,
+  formatTimeLeft,
+  getStatus,
+  getCategory,
+  bidsText,
+  plural
+} from '../store'
 
 const activeTotal = ref(0)
 const endingSoon = ref([])
@@ -18,7 +24,7 @@ onMounted(async () => {
     // по умолчанию сервер отдаёт активные лоты, отсортированные по близости окончания
     const [ending, fresh] = await Promise.all([api.lots(), api.lots({ sort: 'new' })])
     activeTotal.value = ending.total
-    endingSoon.value = ending.lots.slice(0, 4)
+    endingSoon.value = ending.lots.slice(0, 5)
     newest.value = fresh.lots.slice(0, 4)
   } catch (e) {
     error.value = handleApiError(e)
@@ -27,45 +33,63 @@ onMounted(async () => {
   }
 })
 
-const randomError = ref('')
-async function openRandom() {
-  randomError.value = ''
-  try {
-    const { id } = await api.randomLot()
-    if (id) router.push('/lots/' + id)
-  } catch (e) {
-    randomError.value = handleApiError(e)
-  }
-}
+// Лот, который завершится раньше всех, — в первом экране; остальные — в ряду ниже
+const spotlight = computed(() => endingSoon.value.find((l) => getStatus(l) === 'active') || null)
+const endingRest = computed(() => endingSoon.value.filter((l) => l !== spotlight.value).slice(0, 4))
+
+const activeText = computed(() =>
+  activeTotal.value
+    ? `Сейчас ${plural(activeTotal.value, 'идёт', 'идут', 'идут')} ${activeTotal.value} ${plural(activeTotal.value, 'аукцион', 'аукциона', 'аукционов')}`
+    : 'Сейчас аукционов нет — выставьте первую вещь'
+)
 </script>
 
 <template>
-  <section class="hero">
+  <section class="hero" :class="{ 'hero-single': !spotlight }">
     <div class="hero-text">
-      <h1>Продавай и покупай у соседей по общежитию</h1>
+      <h1>Торги между соседями по общежитию</h1>
       <p>
-        Честные торги в реальном времени: ставки, таймер и чат с продавцом или победителем прямо на сайте.
-        Забрать покупку — пара этажей, а не доставка через весь город.
+        Выставляете вещь, соседи поднимают ставку, победитель забирает её у вас на этаже. Договориться о встрече
+        можно в чате на сайте.
       </p>
       <div class="hero-actions">
         <router-link to="/lots" class="button">Смотреть лоты</router-link>
-        <router-link to="/create" class="button light">Создать лот</router-link>
-        <button class="button ghost" @click="openRandom">Мне повезёт</button>
+        <router-link to="/create" class="button light">Выставить вещь</router-link>
       </div>
-      <div v-if="randomError" class="error">{{ randomError }}</div>
+      <p v-if="!loading && !error" class="hero-note">{{ activeText }}</p>
     </div>
-    <div class="hero-stats">
-      <div class="stat">
-        <b>{{ activeTotal }}</b>
-        <span>активных лотов</span>
+
+    <!-- Живой лот: тот, что завершится раньше всех -->
+    <router-link v-if="spotlight" :to="'/lots/' + spotlight.id" class="spotlight">
+      <div class="spotlight-image">
+        <img :src="spotlight.image || spotlight.thumb" :alt="spotlight.title" />
       </div>
-    </div>
+      <div class="spotlight-body">
+        <div class="spotlight-kicker">Завершится раньше всех</div>
+        <div class="spotlight-title">{{ spotlight.title }}</div>
+        <div class="spotlight-row">
+          <div>
+            <div class="spotlight-label">Ставка сейчас</div>
+            <div class="spotlight-price">{{ formatMoney(spotlight.currentPrice) }}</div>
+          </div>
+          <div class="spotlight-timer">
+            <div class="spotlight-label">До конца</div>
+            <div class="timer-value">{{ formatTimeLeft(spotlight.endsAt) }}</div>
+          </div>
+        </div>
+        <div class="spotlight-meta">
+          {{ getCategory(spotlight.category)?.name }} · {{ spotlight.bidsCount ? bidsText(spotlight.bidsCount) : 'ставок пока нет' }}
+        </div>
+      </div>
+    </router-link>
   </section>
+
+  <div v-if="error" class="error">{{ error }}</div>
 
   <section class="home-block">
     <div class="home-block-head">
       <h2>Категории</h2>
-      <router-link to="/lots" class="link">Весь каталог →</router-link>
+      <router-link to="/lots" class="link">Весь каталог</router-link>
     </div>
     <div class="cat-tiles">
       <div v-for="cat in state.categories" :key="cat.id" class="cat-tile">
@@ -84,28 +108,27 @@ async function openRandom() {
           :to="{ path: '/lots', query: { cat: cat.id } }"
           class="cat-tile-more"
         >
-          ещё {{ cat.subs.length - 4 }} {{ cat.subs.length - 4 === 1 ? 'подкатегория' : 'подкатегории' }} →
+          Ещё {{ cat.subs.length - 4 }}
         </router-link>
       </div>
     </div>
   </section>
 
-  <section class="home-block">
+  <section v-if="loading || endingRest.length" class="home-block">
     <div class="home-block-head">
       <h2>Скоро завершатся</h2>
-      <router-link to="/lots" class="link">Все →</router-link>
+      <router-link to="/lots" class="link">Все</router-link>
     </div>
     <div v-if="loading" class="muted">Загрузка…</div>
-    <div v-if="error" class="error">{{ error }}</div>
     <div class="grid grid-4">
-      <LotCard v-for="lot in endingSoon" :key="lot.id" :lot="lot" />
+      <LotCard v-for="lot in endingRest" :key="lot.id" :lot="lot" />
     </div>
   </section>
 
-  <section class="home-block">
+  <section v-if="newest.length" class="home-block">
     <div class="home-block-head">
       <h2>Новые лоты</h2>
-      <router-link :to="{ path: '/lots', query: { sort: 'new' } }" class="link">Все →</router-link>
+      <router-link :to="{ path: '/lots', query: { sort: 'new' } }" class="link">Все</router-link>
     </div>
     <div class="grid grid-4">
       <LotCard v-for="lot in newest" :key="lot.id" :lot="lot" />

@@ -245,7 +245,7 @@ onMounted(() => {
       <div v-if="chat.messagesError" class="error chat-inline-error">{{ chat.messagesError }}</div>
       <div v-if="(chat.messagesLoading || chat.opening) && !chat.messages.length" class="chat-empty muted">Загрузка…</div>
       <div v-else-if="!chat.messages.length && !chat.outbox.length && !chat.messagesError" class="chat-empty muted">
-        Сообщений пока нет. Напишите первым!
+        Сообщений пока нет
       </div>
 
       <template v-for="item in items" :key="item.key">

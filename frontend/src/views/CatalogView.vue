@@ -317,7 +317,8 @@ const showFilters = ref(false)
       <div v-if="error" class="error">{{ error }}</div>
 
       <div v-if="!loading && !error && result.lots.length === 0" class="empty">
-        <p>По вашему запросу ничего не нашлось.</p>
+        <p>Ничего не нашлось</p>
+        <p class="muted small">Попробуйте убрать часть фильтров или поискать другое слово</p>
         <button class="button light" @click="resetFilters">Сбросить фильтры</button>
       </div>
 
@@ -335,15 +336,15 @@ const showFilters = ref(false)
         <button class="side-close" @click="showFilters = false" aria-label="Закрыть">×</button>
       </div>
 
-      <button class="button random-btn" @click="openRandom">
-        {{ activeCategory ? 'Случайный лот в разделе' : 'Случайный лот' }}
+      <button class="button light random-btn" @click="openRandom">
+        {{ activeCategory ? 'Случайный лот из раздела' : 'Случайный лот' }}
       </button>
-      <div v-if="noActiveLots" class="muted small">Активных лотов пока нет</div>
+      <div v-if="noActiveLots" class="muted small">Сейчас нет активных лотов</div>
       <div v-if="randomError" class="error">{{ randomError }}</div>
 
       <label class="field">
         Поиск
-        <input v-model="search" type="search" placeholder="Название или описание" />
+        <input v-model="search" type="search" placeholder="Например, чайник" />
       </label>
 
       <label class="field">

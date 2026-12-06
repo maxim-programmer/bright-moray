@@ -237,12 +237,11 @@ export function formatTimeLeft(endsAt) {
   const hours = Math.floor((totalSeconds % 86400) / 3600)
   const minutes = Math.floor((totalSeconds % 3600) / 60)
   const seconds = totalSeconds % 60
-  const parts = []
-  if (days > 0) parts.push(days + ' д')
-  parts.push(hours + ' ч')
-  parts.push(minutes + ' мин')
-  parts.push(seconds + ' с')
-  return parts.join(' ')
+  // часы обратного отсчёта: «2 д 03:18:06», «3:18:06», «18:06»
+  const pad = (n) => String(n).padStart(2, '0')
+  if (days > 0) return `${days} д ${pad(hours)}:${pad(minutes)}:${pad(seconds)}`
+  if (hours > 0) return `${hours}:${pad(minutes)}:${pad(seconds)}`
+  return `${minutes}:${pad(seconds)}`
 }
 
 // Короткий вариант для карточек: «2 д 5 ч», «3 ч 12 мин», «45 с»
@@ -342,4 +341,18 @@ export function getMyBidState(lot) {
     return leading ? { text: 'Вы выиграли', kind: 'good' } : { text: 'Не выиграли', kind: 'neutral' }
   }
   return leading ? { text: 'Вы лидируете', kind: 'good' } : { text: 'Ставку перебили', kind: 'bad' }
+}
+
+// Русское склонение по числу: plural(3, 'ставка', 'ставки', 'ставок') → «ставки»
+export function plural(n, one, few, many) {
+  const a = Math.abs(n) % 100
+  const b = a % 10
+  if (a > 10 && a < 20) return many
+  if (b === 1) return one
+  if (b >= 2 && b <= 4) return few
+  return many
+}
+
+export function bidsText(n) {
+  return n + ' ' + plural(n, 'ставка', 'ставки', 'ставок')
 }

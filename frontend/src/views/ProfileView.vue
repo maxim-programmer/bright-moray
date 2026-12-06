@@ -8,6 +8,7 @@ import {
   getDormLabel,
   getMyBidState,
   getPriceText,
+  bidsText,
   getStatus,
   getStatusText,
   formatMoney,
@@ -87,11 +88,11 @@ async function exit() {
       <section class="profile-column">
         <div class="column-head">
           <h2>Мои лоты <span class="count">{{ myLots.length }}</span></h2>
-          <router-link to="/create" class="button small">+ Создать</router-link>
+          <router-link to="/create" class="button small">Создать лот</router-link>
         </div>
         <div v-if="myLots.length === 0" class="empty small-empty">
-          <p>У вас пока нет лотов.</p>
-          <router-link to="/create" class="link">Создать первый лот →</router-link>
+          <p>У вас пока нет лотов</p>
+          <router-link to="/create" class="link">Выставить первую вещь</router-link>
         </div>
         <ul v-else class="mini-list">
           <li v-for="lot in myLots" :key="lot.id">
@@ -108,7 +109,7 @@ async function exit() {
               </div>
               <div class="mini-right">
                 <b>{{ getPriceText(lot) }}</b>
-                <span class="muted small">{{ lot.bidsCount }} ставок</span>
+                <span class="muted small">{{ bidsText(lot.bidsCount) }}</span>
               </div>
             </router-link>
           </li>
@@ -122,8 +123,8 @@ async function exit() {
           <router-link to="/lots" class="button small light">К лотам</router-link>
         </div>
         <div v-if="myBidLots.length === 0" class="empty small-empty">
-          <p>Вы пока не делали ставок.</p>
-          <router-link to="/lots" class="link">Смотреть аукционы →</router-link>
+          <p>Вы пока не делали ставок</p>
+          <router-link to="/lots" class="link">Смотреть лоты</router-link>
         </div>
         <ul v-else class="mini-list">
           <li v-for="lot in myBidLots" :key="lot.id">

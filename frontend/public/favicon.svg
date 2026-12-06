@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <defs>
+    <mask id="bite">
+      <rect width="24" height="24" fill="#fff"/>
+      <circle cx="20.5" cy="5.5" r="3.5" fill="#000"/>
+      <circle cx="22" cy="11.5" r="3" fill="#000"/>
+    </mask>
+  </defs>
+  <circle cx="11" cy="13" r="10" fill="#372579" mask="url(#bite)"/>
+</svg>

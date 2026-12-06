@@ -36,33 +36,42 @@
 .admin-tabs {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 4px;
   margin-bottom: 24px;
   padding-bottom: 12px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--hairline);
 }
 
 .admin-tabs a {
-  padding: 8px 16px;
-  border-radius: 999px;
-  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-weight: 500;
   font-size: 15px;
-  background: var(--white);
-  color: var(--main);
-  box-shadow: var(--shadow);
+  color: var(--muted);
+  transition: background-color 0.15s var(--ease), color 0.15s var(--ease);
+}
+
+.admin-tabs a:hover {
+  color: var(--black);
+  background: rgba(21, 21, 21, 0.04);
 }
 
 .admin-tabs a.active {
-  background: var(--main);
-  color: var(--white);
+  background: var(--light);
+  color: var(--main);
 }
 
 .admin-bar {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 12px 16px;
   align-items: flex-end;
-  margin-bottom: 18px;
+  margin-bottom: 16px;
+}
+
+/* кнопка «Сбросить» стоит в одну линию с полями */
+.admin-bar > .button.small {
+  min-height: 44px;
 }
 
 .admin-bar .field {
@@ -79,9 +88,9 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding-bottom: 10px;
-  font-weight: 600;
-  font-size: 15px;
+  min-height: 44px;
+  font-weight: 500;
+  font-size: 14px;
 }
 
 .admin-bar .check input {
@@ -121,8 +130,10 @@
 
 .stat-card .stat-value {
   font-size: 28px;
-  font-weight: 700;
+  line-height: 1.2;
+  font-weight: 600;
   color: var(--main);
+  font-variant-numeric: tabular-nums;
 }
 
 .stat-card .stat-label {
@@ -153,11 +164,15 @@
 }
 
 .admin-table th {
-  font-size: 12px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-size: 13px;
+  font-weight: 500;
   color: var(--muted);
   white-space: nowrap;
+  border-bottom-color: var(--hairline);
+}
+
+.admin-table td {
+  font-variant-numeric: tabular-nums;
 }
 
 /* Длинные никнеймы и названия без пробелов (до 32 символов) переносятся, а не растягивают таблицу шире
@@ -232,7 +247,7 @@
 
 .admin-link {
   color: var(--main);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .admin-link:hover {
@@ -259,7 +274,7 @@
 
 .kv dd {
   margin: 0;
-  font-weight: 600;
+  font-weight: 500;
   word-break: break-word;
 }
 
@@ -278,13 +293,20 @@
 }
 
 .sub-tabs button {
-  padding: 6px 14px;
+  padding: 6px 12px;
   border: 1px solid var(--soft);
-  border-radius: 999px;
+  border-radius: 8px;
   background: var(--white);
-  color: var(--main);
-  font-weight: 600;
+  color: var(--black);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
   cursor: pointer;
+  transition: background-color 0.15s var(--ease), border-color 0.15s var(--ease);
+}
+
+.sub-tabs button:hover:not(.active) {
+  border-color: var(--main);
 }
 
 .sub-tabs button.active {
@@ -403,7 +425,7 @@
 
 .modal h2 {
   margin: 0;
-  font-size: 20px;
+  font-size: 19px;
 }
 
 .modal-actions {
@@ -416,8 +438,8 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  font-weight: 600;
-  font-size: 15px;
+  font-weight: 500;
+  font-size: 14px;
 }
 
 .radio-row input {
@@ -443,6 +465,7 @@
   .sub-tabs {
     flex-wrap: nowrap;
     overflow-x: auto;
+    scrollbar-width: none;
   }
 
   .admin-tabs a,
@@ -626,9 +649,9 @@
 }
 
 .bar-chart figcaption {
-  margin-bottom: 6px;
+  margin-bottom: 8px;
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .bar-chart-plot {
@@ -652,10 +675,12 @@
 }
 
 .bar-chart .bar {
-  fill: #6a4fc4;
+  fill: var(--soft);
 }
 
-.bar-chart .bar.hovered {
+/* наведённый столбец и последний (текущий) интервал — основной цвет */
+.bar-chart .bar.hovered,
+.bar-chart .bar.current {
   fill: var(--main);
 }
 
@@ -689,9 +714,9 @@
 }
 
 .chart-data summary {
-  margin-bottom: 10px;
+  margin-bottom: 8px;
   cursor: pointer;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--main);
 }
 
@@ -707,6 +732,7 @@
     order: 3;
     flex-basis: 100%;
     overflow-x: auto;
+    scrollbar-width: none;
   }
 }
 

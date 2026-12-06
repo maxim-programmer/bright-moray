@@ -54,7 +54,7 @@ const num = (n) => n.toLocaleString('ru-RU')
           </template>
         </g>
         <g v-for="(b, i) in bars" :key="i">
-          <path v-if="b.value" class="bar" :class="{ hovered: hover === i }" :d="b.path" />
+          <path v-if="b.value" class="bar" :class="{ hovered: hover === i, current: i === bars.length - 1 }" :d="b.path" />
           <text v-if="b.showLabel" :x="b.cx" :y="H - 8" text-anchor="middle">{{ b.label }}</text>
           <rect
             class="hit"

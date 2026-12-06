@@ -3,7 +3,7 @@
 export const RECOVERY_CODES_LOW = 3 // совпадает с model.RecoveryCodesLow: столько и меньше — пора выпустить новые
 
 // Текст файла с кодами: пользователь сохраняет его или печатает.
-export function codesFileText(username, codes, site = 'Аукционы общежития', date = new Date()) {
+export function codesFileText(username, codes, site = 'MorayBite', date = new Date()) {
   const when = date.toLocaleDateString('ru-RU')
   return [
     `${site} — коды восстановления доступа`,

@@ -91,8 +91,8 @@ onUnmounted(() => (alive = false))
         <h2>Активные лоты <span class="count">{{ profile.activeLots.length }}</span></h2>
       </div>
       <div v-if="profile.activeLots.length === 0" class="empty">
-        <p>{{ isMe ? 'Сейчас у вас нет активных лотов.' : 'Сейчас у пользователя нет активных лотов.' }}</p>
-        <router-link to="/lots" class="link">Смотреть другие аукционы →</router-link>
+        <p>{{ isMe ? 'Сейчас у вас нет активных лотов' : 'Сейчас у пользователя нет активных лотов' }}</p>
+        <router-link to="/lots" class="link">Смотреть другие лоты</router-link>
       </div>
       <div v-else class="grid grid-4">
         <LotCard v-for="lot in profile.activeLots" :key="lot.id" :lot="lot" />
