@@ -880,31 +880,66 @@ textarea {
 }
 
 .cat-item,
-.sub-item {
+.sub-item,
+.option {
   width: 100%;
+  min-height: 36px;
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 10px;
+  padding: 6px 10px;
   border: none;
   border-radius: 8px;
   background: none;
+  font-family: inherit;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 500;
   text-align: left;
   color: var(--black);
   cursor: pointer;
+  transition: background-color 0.15s var(--ease), color 0.15s var(--ease);
 }
 
 .cat-item:hover,
-.sub-item:hover {
+.sub-item:hover,
+.option:hover {
   background: var(--page);
 }
 
 .cat-item.selected,
-.sub-item.selected {
+.sub-item.selected,
+.option.selected {
   background: var(--light);
   color: var(--main);
+}
+
+/* Фильтр по общежитию: строки как в дереве категорий, поиск при длинном списке */
+.option-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.option-empty {
+  padding: 6px 10px;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.option-more {
+  align-self: flex-start;
+  margin-left: 10px;
+  font-weight: 500;
+}
+
+.dorm-search {
+  min-height: 36px;
+  padding: 6px 10px;
+  font-size: 14px;
 }
 
 .cat-row {

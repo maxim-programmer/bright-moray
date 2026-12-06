@@ -3,6 +3,7 @@ import { ref, reactive, computed, watch, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import LotCard from '../components/LotCard.vue'
 import Pagination from '../components/Pagination.vue'
+import DormFilter from '../components/DormFilter.vue'
 import { api } from '../api'
 import {
   state,
@@ -377,20 +378,12 @@ const showFilters = ref(false)
         </div>
       </div>
 
-      <div class="field">
-        Общежитие
-        <div class="segmented">
-          <button :class="{ selected: !filters.dormId }" @click="updateQuery({ dorm: '' })">Все</button>
-          <button
-            v-for="dorm in state.dorms"
-            :key="dorm.id"
-            :class="{ selected: String(filters.dormId) === String(dorm.id) }"
-            @click="updateQuery({ dorm: dorm.id })"
-          >
-            {{ dorm.name }}
-          </button>
-        </div>
-      </div>
+      <DormFilter
+        v-if="state.dorms.length"
+        :dorms="state.dorms"
+        :model-value="filters.dormId"
+        @update:model-value="(id) => updateQuery({ dorm: id })"
+      />
 
       <button v-if="hasExtraFilters" class="button light small" @click="resetFilters">
         Сбросить фильтры
