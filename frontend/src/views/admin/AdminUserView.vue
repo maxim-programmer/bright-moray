@@ -11,7 +11,8 @@ import { vStack } from '../../components/admin/stackTable'
 import { adminApi } from '../../api'
 import { state, formatDate, formatMoney, getDormLabel } from '../../store'
 import { adminStatusText, statusClass } from '../../status'
-import { describeEvent, dayStart, dayEnd } from './format'
+import EventDetails from '../../components/admin/EventDetails.vue'
+import { dayStart, dayEnd } from './format'
 import { PRESETS, presetPeriod, periodError } from './period'
 import { useLoader, useAction } from './useAdmin'
 
@@ -287,7 +288,7 @@ watch(eventType, () => {
                 <span v-if="e.byAdmin && e.actorId" class="pill good">админ</span>
               </td>
               <td><router-link v-if="e.lotId" :to="'/admin/lots/' + e.lotId" class="admin-link">№{{ e.lotId }}</router-link></td>
-              <td class="details">{{ describeEvent(e) }}</td>
+              <td class="details"><EventDetails :event="e" /></td>
             </tr>
           </tbody>
         </table>

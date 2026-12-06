@@ -1,30 +1,46 @@
 // Подписи для админ-панели. Чистые функции — проверяются тестами (format.test.js).
 
-const FIELD_LABELS = {
-  title: 'название',
-  description: 'описание',
-  image: 'картинка',
-  category: 'категория',
-  subcategory: 'подкатегория',
-  startPrice: 'стартовая цена',
-  step: 'шаг',
-  durationSec: 'длительность, с',
-  minBidStep: 'минимальный шаг',
-  minDurationMinutes: 'мин. длительность, мин',
-  maxDurationMinutes: 'макс. длительность, мин',
-  defaultDurationMinutes: 'длительность по умолчанию, мин',
-  antiSnipeWindowSec: 'окно продления, с',
-  antiSnipeExtendSec: 'продление, с',
-  moderationMinAuctions: 'модерация: порог аукционов',
-  moderationLotsPerHour: 'модерация: лотов в час'
+// Подписи полей в событиях «изменено»: как значение показать человеку
+const MONEY = (v) => money(v)
+const FIELDS = {
+  title: { label: 'Название', value: (v) => quote(v) },
+  description: { label: 'Описание', changedOnly: true },
+  image: { label: 'Главное фото', text: 'заменено' },
+  category: { label: 'Категория', value: (v, names) => names.category(v) },
+  subcategory: { label: 'Подкатегория', value: (v, names) => names.subcategory(v) },
+  startPrice: { label: 'Стартовая цена', value: MONEY },
+  step: { label: 'Шаг ставки', value: MONEY },
+  minBidStep: { label: 'Минимальный шаг', value: MONEY },
+  durationSec: { label: 'Длительность', value: (v) => duration(v) },
+  minDurationMinutes: { label: 'Минимальная длительность', value: (v) => duration(v * 60) },
+  maxDurationMinutes: { label: 'Максимальная длительность', value: (v) => duration(v * 60) },
+  defaultDurationMinutes: { label: 'Длительность по умолчанию', value: (v) => duration(v * 60) },
+  antiSnipeWindowSec: { label: 'Окно продления', value: (v) => (v ? duration(v) : 'выключено') },
+  antiSnipeExtendSec: { label: 'Продление', value: (v) => (v ? duration(v) : 'выключено') },
+  moderationMinAuctions: { label: 'Порог модерации новичков, аукционов', value: offOrNumber },
+  moderationLotsPerHour: { label: 'Порог модерации, лотов за час', value: offOrNumber },
+  ratingStart: { label: 'Стартовый рейтинг', value: String },
+  ratingDealReward: { label: 'Начисление за сделку', value: String },
+  ratingDealPenalty: { label: 'Списание за сорванную сделку', value: String },
+  ratingComplaintPenalty: { label: 'Списание за жалобу', value: String },
+  ratingFreezeBelow: { label: 'Автозаморозка ниже', value: String }
 }
 
 // Решение о модерации нового лота (поле moderation события lot.created)
 const MODERATION_LABELS = {
-  new_user: 'на модерацию: новичок',
+  new_user: 'на модерацию: у автора мало завершённых аукционов',
   burst: 'на модерацию: много лотов за час',
-  admin: 'без модерации: администратор',
-  trusted: 'без модерации: проверка пройдена'
+  admin: 'без модерации: лот администратора',
+  trusted: 'без модерации'
+}
+
+const LOT_STATUSES = {
+  pending: 'на модерации',
+  approved: 'одобрен, ждёт начала',
+  rejected: 'отклонён',
+  active: 'идёт аукцион',
+  finished: 'завершён',
+  cancelled: 'отменён'
 }
 
 // Решение по жалобе на чат и что именно прочитал администратор
@@ -33,90 +49,245 @@ const REPORT_DECISIONS = {
   dismissed: 'жалоба отклонена'
 }
 const CHAT_READ_SCOPES = {
-  evidence: 'прикреплённые сообщения',
-  dialog: 'переписка до жалобы'
+  evidence: 'прочитаны прикреплённые сообщения',
+  dialog: 'прочитана переписка до жалобы'
 }
 
-const money = (n) => Number(n).toLocaleString('ru-RU') + ' ₽'
-const when = (ms) => new Date(ms).toLocaleString('ru-RU')
+// Жалобы на участников торгов (совпадает с COMPLAINT_TYPES в complaints.js)
+const COMPLAINT_TYPES = {
+  no_contact: 'не вышел на связь',
+  suspicious_bids: 'подозрительные ставки',
+  prohibited_item: 'запрещённый товар',
+  other: 'прочее'
+}
+const COMPLAINT_DECISIONS = { accepted: 'принята', rejected: 'отклонена' }
+const SANCTIONS = { freeze: 'заморозка', block: 'блокировка' }
+const DEAL_SIDES = { seller: 'продавец', buyer: 'победитель' }
 
-function short(v) {
-  const s = typeof v === 'string' ? v : JSON.stringify(v)
-  return s.length > 60 ? s.slice(0, 57) + '…' : s
+const RATING_KINDS = {
+  deal_completed: 'сделка состоялась',
+  deal_failed: 'сорванная сделка',
+  complaint: 'подтверждённая жалоба',
+  admin: 'вручную'
 }
 
-function changesText(changes) {
-  return Object.entries(changes || {})
-    .map(([key, v]) => `${FIELD_LABELS[key] || key}: ${short(v.from)} → ${short(v.to)}`)
-    .join('; ')
+const money = (n) => (n == null || n === '' ? '—' : Number(n).toLocaleString('ru-RU') + ' ₽')
+const when = (ms) =>
+  new Date(ms).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+const signed = (n) => (n > 0 ? '+' + n : n < 0 ? '−' + Math.abs(n) : '0')
+
+function offOrNumber(v) {
+  return Number(v) === 0 ? 'выключено' : String(v)
 }
 
-// Краткое описание события для таблицы журнала
-export function describeEvent(e) {
-  const d = e.details || {}
-  const title = d.title ? `«${d.title}»` : ''
-  const reason = d.reason ? `Причина: ${d.reason}` : ''
+// Строка в кавычках, длинная — с многоточием
+function quote(v) {
+  if (v == null || v === '') return '—'
+  const s = String(v)
+  return '«' + (s.length > 60 ? s.slice(0, 57) + '…' : s) + '»'
+}
+
+// Секунды → «2 д 3 ч», «45 мин», «30 с»
+export function duration(sec) {
+  const n = Math.round(Number(sec))
+  if (!Number.isFinite(n) || n <= 0) return '0 с'
+  const d = Math.floor(n / 86400)
+  const h = Math.floor((n % 86400) / 3600)
+  const m = Math.floor((n % 3600) / 60)
+  const s = n % 60
   const parts = []
+  if (d) parts.push(d + ' д')
+  if (h) parts.push(h + ' ч')
+  if (m) parts.push(m + ' мин')
+  if (s && !d) parts.push(s + ' с')
+  return parts.join(' ')
+}
+
+// Названия категорий и подкатегорий по их id. Справочник передаёт страница (см. eventNames в store.js);
+// без него показываем сам id.
+const plainNames = { category: (id) => String(id), subcategory: (id) => String(id) }
+
+// Одно изменённое поле: «Название: «Старое» → «Новое»»
+function changeLine(key, change, names) {
+  const f = FIELDS[key]
+  // фото при правке автором: сколько добавлено и удалено, без адресов файлов
+  if (key === 'images' && change && typeof change === 'object' && !('from' in change)) {
+    return imagesText(change)
+  }
+  if (!f) return null // неизвестное поле не показываем сырыми данными
+  if (f.text) return `${f.label}: ${f.text}`
+  if (f.changedOnly) return `${f.label} изменено`
+  const v = (x) => (x == null || x === '' ? '—' : f.value(x, names))
+  return `${f.label}: ${v(change?.from)} → ${v(change?.to)}`
+}
+
+function changeLines(changes, names) {
+  return Object.entries(changes || {})
+    .map(([key, change]) => changeLine(key, change, names))
+    .filter(Boolean)
+}
+
+function imagesText(d) {
+  const delta = [d.added ? `добавлено ${d.added}` : '', d.removed ? `удалено ${d.removed}` : ''].filter(Boolean).join(', ')
+  return `Фото: ${delta || 'изменён порядок'}, всего ${d.total ?? 0}`
+}
+
+function untilText(until) {
+  return until ? `до ${when(until)}` : 'бессрочно, до решения администратора'
+}
+
+// Подробности события журнала — строки обычным текстом, по одной мысли на строку.
+// names — { category(id), subcategory(id) } для подписей категорий в изменениях лота.
+export function eventDetails(e, names = plainNames) {
+  const d = e.details || {}
+  const title = d.title ? quote(d.title) : ''
+  const reason = d.reason ? `Причина: ${d.reason}` : ''
+  const lines = []
+  const add = (...items) => lines.push(...items)
   switch (e.type) {
     case 'user.registered':
-      parts.push(`Логин ${d.username || ''}`.trim())
+      add(d.username ? `Никнейм ${d.username}` : '', d.name ? `Имя: ${d.name}` : '')
       break
     case 'user.login':
-      if (d.ip) parts.push(`IP ${d.ip}`)
+      add(d.ip ? `IP ${d.ip}` : '')
       break
     case 'user.blocked':
+      add(reason)
+      break
     case 'user.frozen':
-    case 'lot.rejected':
-    case 'lot.unpublished':
-    case 'lot.deleted':
-    case 'lot.cancelled':
-    case 'auction.cancelled':
-    case 'auction.annulled':
-    case 'auction.dispute_resolved':
-      parts.push(title, reason)
+      if (d.auto) {
+        add(`Автоматически: рейтинг ${d.rating} ниже порога ${d.threshold}`)
+      } else {
+        add(`Срок: ${untilText(d.until)}`, reason)
+      }
+      break
+    case 'user.unfrozen':
+      add(d.expired ? 'Срок заморозки истёк' : 'Снята администратором')
+      break
+    case 'user.freeze_term':
+      add(`Новый срок: ${untilText(d.until)}`, reason)
+      break
+    case 'user.password_reset':
+      add(
+        d.ip ? `IP ${d.ip}` : '',
+        d.sessionsRevoked != null ? `Завершено сессий: ${d.sessionsRevoked}` : '',
+        d.remainingCodes != null ? `Осталось кодов: ${d.remainingCodes}` : ''
+      )
+      break
+    case 'user.recovery_codes':
+      add(d.count ? `Выпущено кодов: ${d.count}` : '')
+      break
+    case 'user.rating_changed':
+      add(
+        `Рейтинг ${d.from} → ${d.to} (${signed(d.delta)})`,
+        RATING_KINDS[d.kind] && d.kind !== 'admin' && !d.reason ? RATING_KINDS[d.kind] : '',
+        d.reason ? `Причина: ${d.reason}` : ''
+      )
+      break
+    case 'deal.confirmed':
+      add(title, DEAL_SIDES[d.role] ? `Подтвердил ${DEAL_SIDES[d.role]}` : '')
+      break
+    case 'deal.completed':
+      add(title, d.price != null ? `Цена ${money(d.price)}` : '', d.auto ? 'Засчитана автоматически: вторая сторона не ответила' : 'Подтвердили обе стороны')
+      break
+    case 'deal.failed':
+      add(title, d.complaintId ? `По жалобе №${d.complaintId}` : '')
       break
     case 'lot.created':
-      parts.push(title, d.startPrice != null ? `старт ${money(d.startPrice)}` : '', MODERATION_LABELS[d.moderation] || '')
+      add(
+        title,
+        d.startPrice != null ? `Старт ${money(d.startPrice)}, шаг ${money(d.step)}` : '',
+        d.durationSec ? `Длительность ${duration(d.durationSec)}` : '',
+        d.images ? `Фото: ${d.images}` : '',
+        MODERATION_LABELS[d.moderation] ? capitalize(MODERATION_LABELS[d.moderation]) : ''
+      )
       break
     case 'lot.updated':
-      parts.push(changesText(d.changes))
+      add(title, ...changeLines(d.changes, names))
+      if (d.status === 'pending' && d.previousStatus && d.previousStatus !== 'pending') add('Лот вернулся на модерацию')
       break
-    case 'lot.images_changed': {
-      const delta = [d.added ? `добавлено ${d.added}` : '', d.removed ? `удалено ${d.removed}` : ''].filter(Boolean).join(', ')
-      parts.push(title, `фото: ${d.total}`, delta || 'порядок изменён', d.status === 'pending' ? 'лот возвращён на модерацию' : '')
+    case 'lot.images_changed':
+      add(title, imagesText(d), d.status === 'pending' ? 'Лот вернулся на модерацию' : '')
       break
-    }
     case 'lot.approved':
-      parts.push(title, d.auto ? 'опубликован автоматически' : '', d.immediate ? 'аукцион начался сразу' : d.startsAt ? `старт ${when(d.startsAt)}` : '')
+      add(
+        title,
+        d.auto ? 'Опубликован автоматически' : '',
+        d.immediate ? 'Аукцион начался сразу' : d.startsAt ? `Начало ${when(d.startsAt)}` : ''
+      )
+      break
+    case 'lot.rejected':
+    case 'lot.cancelled':
+      add(title, reason)
+      break
+    case 'lot.unpublished':
+      add(title, LOT_STATUSES[d.previousStatus] ? `Был: ${LOT_STATUSES[d.previousStatus]}` : '', reason)
+      break
+    case 'lot.deleted':
+      add(title, LOT_STATUSES[d.status] ? `Был: ${LOT_STATUSES[d.status]}` : '', d.bids ? `Ставок: ${d.bids}` : '', reason)
       break
     case 'bid.placed':
-      parts.push(money(d.amount), d.extended ? 'аукцион продлён' : '')
+      add(`Ставка ${money(d.amount)}`, d.extended ? 'Аукцион продлён' : '')
       break
     case 'bid.removed':
-      parts.push(title, `ставка ${money(d.amount)} удалена`, reason)
+      add(
+        title,
+        `Удалена ставка ${money(d.amount)}`,
+        d.newFinalPrice != null ? `Новая итоговая цена ${money(d.newFinalPrice)}` : '',
+        reason
+      )
       break
     case 'auction.started':
-      parts.push(title, d.endsAt ? `до ${when(d.endsAt)}` : '')
+      add(title, d.endsAt ? `Окончание ${when(d.endsAt)}` : '', d.scheduled ? 'По расписанию' : '')
       break
     case 'auction.finished':
     case 'auction.force_finished':
-      parts.push(title, d.finalPrice != null ? `итог ${money(d.finalPrice)}` : 'без ставок', e.type === 'auction.force_finished' ? reason : '')
+      add(
+        title,
+        d.finalPrice != null ? `Итоговая цена ${money(d.finalPrice)}` : 'Без ставок',
+        d.bids ? `Ставок: ${d.bids}` : '',
+        e.type === 'auction.force_finished' ? reason : ''
+      )
+      break
+    case 'auction.cancelled':
+      add(title, d.bids ? `Ставок: ${d.bids}` : '', reason)
+      break
+    case 'auction.annulled':
+    case 'auction.dispute_resolved':
+      add(title, d.finalPrice != null ? `Итоговая цена ${money(d.finalPrice)}` : '', reason)
       break
     case 'settings.updated':
-      parts.push(changesText(d.changes))
+      add(...changeLines(d.changes, names))
       break
     case 'chat.report_created':
-      parts.push(`жалоба №${d.reportId}`, d.dialogId ? `диалог №${d.dialogId}` : '', `прикреплено сообщений: ${d.attached ?? 0}`)
+      add(`Жалоба №${d.reportId}`, d.dialogId ? `Диалог №${d.dialogId}` : '', `Прикреплено сообщений: ${d.attached ?? 0}`)
       break
     case 'chat.report_resolved':
-      parts.push(`жалоба №${d.reportId}`, REPORT_DECISIONS[d.status] || d.status || '', d.resolution ? `Решение: ${d.resolution}` : '')
+      add(`Жалоба №${d.reportId}`, capitalize(REPORT_DECISIONS[d.status] || ''), d.resolution ? `Решение: ${d.resolution}` : '')
       break
     case 'chat.admin_read':
-      parts.push(
-        `жалоба №${d.reportId}`,
-        CHAT_READ_SCOPES[d.scope] || d.scope || '',
-        `прочитано сообщений: ${d.messages ?? 0}`,
-        d.before ? `раньше сообщения №${d.before}` : ''
+      add(
+        `Жалоба №${d.reportId}`,
+        capitalize(CHAT_READ_SCOPES[d.scope] || ''),
+        `Сообщений: ${d.messages ?? 0}`,
+        d.before ? `Раньше сообщения №${d.before}` : ''
+      )
+      break
+    case 'complaint.created':
+      add(
+        `Жалоба №${d.complaintId}`,
+        capitalize(COMPLAINT_TYPES[d.type] || ''),
+        d.images ? `Скриншотов: ${d.images}` : '',
+        d.messages ? `Сообщений из чата: ${d.messages}` : ''
+      )
+      break
+    case 'complaint.resolved':
+      add(
+        `Жалоба №${d.complaintId}`,
+        [capitalize(COMPLAINT_TYPES[d.type] || ''), COMPLAINT_DECISIONS[d.decision]].filter(Boolean).join(': '),
+        d.ratingDelta ? `Рейтинг ${signed(d.ratingDelta)}` : '',
+        SANCTIONS[d.sanction] ? `Санкция: ${SANCTIONS[d.sanction]}` : '',
+        d.comment ? `Комментарий: ${d.comment}` : ''
       )
       break
     case 'category.created':
@@ -128,16 +299,32 @@ export function describeEvent(e) {
     case 'dorm.created':
     case 'dorm.updated':
     case 'dorm.deleted':
-      parts.push(d.name || d.id || '')
+      add(d.name ? quote(d.name) : '')
+      break
+    case 'admin.cli_created':
+      add(d.username ? `Никнейм ${d.username}` : '', d.name ? `Имя: ${d.name}` : '')
+      break
+    case 'admin.cli_promoted':
+      add(d.username ? `Никнейм ${d.username}` : '', d.unblocked ? 'Блокировка снята' : '')
+      break
+    case 'admin.cli_demoted':
+    case 'admin.cli_deleted':
+      add(d.username ? `Никнейм ${d.username}` : '')
       break
     default:
-      if (e.type.startsWith('admin.cli_')) {
-        parts.push(d.username || '')
-      } else if (Object.keys(d).length) {
-        parts.push(short(d))
-      }
+      // новый тип, о котором интерфейс ещё не знает: показываем только понятные общие поля
+      add(title, d.amount != null ? `Сумма ${money(d.amount)}` : '', reason)
   }
-  return parts.filter(Boolean).join(' · ')
+  return lines.filter(Boolean)
+}
+
+function capitalize(s) {
+  return s ? s[0].toUpperCase() + s.slice(1) : ''
+}
+
+// Подробности одной строкой (для мест, где нужна строка)
+export function describeEvent(e, names) {
+  return eventDetails(e, names).join(' · ')
 }
 
 // Дата YYYY-MM-DD из поля <input type="date"> → начало этого дня по местному времени (мс)

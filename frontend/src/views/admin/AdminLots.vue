@@ -8,7 +8,7 @@ import { vStack } from '../../components/admin/stackTable'
 import { adminApi } from '../../api'
 import { formatDate, formatMoney, getCategory } from '../../store'
 import { adminStatusText, statusClass } from '../../status'
-import { useLoader, useAction } from './useAdmin'
+import { useLoader, useAction, useDebounced } from './useAdmin'
 
 const STATUSES = [
   { id: 'pending', name: 'Ожидают решения' },
@@ -47,6 +47,9 @@ function reload() {
   page.value = 1
   load()
 }
+
+// поиск применяется сам, когда перестали печатать; Enter — сразу
+const searchNow = useDebounced(q, reload)
 
 function pick(id) {
   status.value = id
@@ -116,12 +119,11 @@ watch(
     </button>
   </div>
 
-  <form class="admin-bar" @submit.prevent="reload">
+  <form class="admin-bar" @submit.prevent="searchNow">
     <label class="field grow">
       Поиск по названию и описанию
       <input v-model="q" type="search" />
     </label>
-    <button class="button" type="submit">Найти</button>
   </form>
 
   <div v-if="loader.error.value" class="error">{{ loader.error.value }}</div>

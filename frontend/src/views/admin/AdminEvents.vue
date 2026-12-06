@@ -1,13 +1,14 @@
 <script setup>
-import { ref, watch, onMounted } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Pagination from '../../components/Pagination.vue'
 import { vStack } from '../../components/admin/stackTable'
 import UserPicker from '../../components/admin/UserPicker.vue'
 import { adminApi } from '../../api'
 import { formatDate } from '../../store'
-import { describeEvent, dayStart, dayEnd } from './format'
-import { useLoader } from './useAdmin'
+import EventDetails from '../../components/admin/EventDetails.vue'
+import { dayStart, dayEnd } from './format'
+import { useLoader, useDebounced } from './useAdmin'
 
 const route = useRoute()
 const router = useRouter()
@@ -65,6 +66,10 @@ function reload() {
 }
 
 watch(userId, reload)
+// номер лота применяется, когда перестали печатать
+const applyLotId = useDebounced(lotId, reload)
+
+const hasFilters = computed(() => !!(userId.value || lotId.value || type.value || byAdmin.value || from.value || to.value))
 
 function reset() {
   userId.value = ''
@@ -88,7 +93,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <form class="admin-bar" @submit.prevent="reload">
+  <form class="admin-bar" @submit.prevent="applyLotId">
     <UserPicker v-model="userId" />
     <label class="field">
       № лота
@@ -109,8 +114,7 @@ onMounted(() => {
     <label class="field">С даты<input v-model="from" type="date" @change="reload" /></label>
     <label class="field">По дату<input v-model="to" type="date" @change="reload" /></label>
     <label class="check"><input v-model="byAdmin" type="checkbox" @change="reload" /> Только действия администраторов</label>
-    <button class="button" type="submit">Применить</button>
-    <button class="button light" type="button" @click="reset">Сбросить</button>
+    <button v-if="hasFilters" class="button light small" type="button" @click="reset">Сбросить</button>
   </form>
 
   <div v-if="periodError || loader.error.value" class="error">{{ periodError || loader.error.value }}</div>
@@ -138,7 +142,7 @@ onMounted(() => {
             <span v-else class="muted">{{ e.byAdmin ? 'терминал' : 'система' }}</span>
           </td>
           <td><router-link v-if="e.lotId" :to="'/admin/lots/' + e.lotId" class="admin-link">№{{ e.lotId }}</router-link></td>
-          <td class="details">{{ describeEvent(e) }}</td>
+          <td class="details"><EventDetails :event="e" /></td>
         </tr>
       </tbody>
     </table>

@@ -1,5 +1,5 @@
 <script setup>
-import { ref, watch, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import Pagination from '../../components/Pagination.vue'
 import { vStack } from '../../components/admin/stackTable'
 import ReasonDialog from '../../components/admin/ReasonDialog.vue'
@@ -49,6 +49,16 @@ watch(q, () => {
 })
 onUnmounted(() => clearTimeout(timer))
 
+const hasFilters = computed(() => !!(q.value || role.value || blocked.value || frozen.value))
+
+function reset() {
+  q.value = ''
+  role.value = ''
+  blocked.value = ''
+  frozen.value = ''
+  search()
+}
+
 /* --- блокировка --- */
 
 const dialog = ref(null) // { kind: 'block' | 'unblock', user }
@@ -75,7 +85,7 @@ onMounted(load)
 <template>
   <form class="admin-bar" @submit.prevent="search">
     <label class="field grow">
-      Поиск по ID, имени или username
+      Поиск по ID, имени или никнейму
       <input v-model="q" type="search" placeholder="Например: 15, Иван, ivan_k" />
     </label>
     <label class="field">
@@ -103,7 +113,7 @@ onMounted(load)
         <option value="false">Не замороженные</option>
       </select>
     </label>
-    <button class="button" type="submit">Найти</button>
+    <button v-if="hasFilters" class="button light small" type="button" @click="reset">Сбросить</button>
   </form>
 
   <div v-if="loader.error.value" class="error">{{ loader.error.value }}</div>

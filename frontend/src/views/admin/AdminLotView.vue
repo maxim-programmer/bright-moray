@@ -12,7 +12,7 @@ import { vStack } from '../../components/admin/stackTable'
 import { adminApi } from '../../api'
 import { state, formatDate, formatMoney, getCategory, getSubcategory } from '../../store'
 import { adminStatusText, statusClass } from '../../status'
-import { describeEvent } from './format'
+import EventDetails from '../../components/admin/EventDetails.vue'
 import { useLoader, useAction } from './useAdmin'
 
 const route = useRoute()
@@ -306,7 +306,7 @@ onMounted(async () => {
               <td class="nowrap">{{ formatDate(e.createdAt) }}</td>
               <td>{{ e.label }}</td>
               <td>{{ e.byAdmin ? 'Администратор' : e.actorUsername || 'Система' }}</td>
-              <td class="details">{{ describeEvent(e) }}</td>
+              <td class="details"><EventDetails :event="e" /></td>
             </tr>
           </tbody>
         </table>

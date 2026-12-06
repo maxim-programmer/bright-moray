@@ -1,4 +1,4 @@
-import { ref } from 'vue'
+import { ref, watch, onUnmounted } from 'vue'
 import { api } from '../../api'
 import { state, handleApiError } from '../../store'
 
@@ -70,4 +70,19 @@ export function useAction() {
     }
   }
   return { busy, error, exec }
+}
+
+// Поле ввода применяется само, когда пользователь перестал печатать: кнопка «Найти» не нужна.
+// Возвращает flush() — применить сразу (по Enter), не дожидаясь паузы.
+export function useDebounced(source, fn, ms = 350) {
+  let timer
+  watch(source, () => {
+    clearTimeout(timer)
+    timer = setTimeout(fn, ms)
+  })
+  onUnmounted(() => clearTimeout(timer))
+  return () => {
+    clearTimeout(timer)
+    fn()
+  }
 }

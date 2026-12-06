@@ -7,7 +7,7 @@ import { adminApi } from '../../api'
 import { state, formatDate, formatMoney, getCategory } from '../../store'
 import { adminStatusText, statusClass } from '../../status'
 import { AUCTION_DIALOGS } from './auctionDialogs'
-import { useLoader, useAction, mapLimit } from './useAdmin'
+import { useLoader, useAction, useDebounced, mapLimit } from './useAdmin'
 
 const STATUSES = [
   { id: 'active', name: 'Активные' },
@@ -72,6 +72,9 @@ function reload() {
   load()
 }
 
+// поиск применяется сам, когда перестали печатать; Enter — сразу
+const searchNow = useDebounced(q, reload)
+
 function pick(id) {
   status.value = id
   reload()
@@ -97,12 +100,11 @@ onMounted(load)
     </button>
   </div>
 
-  <form class="admin-bar" @submit.prevent="reload">
+  <form class="admin-bar" @submit.prevent="searchNow">
     <label class="field grow">
       Поиск по названию и описанию
       <input v-model="q" type="search" />
     </label>
-    <button class="button" type="submit">Найти</button>
   </form>
 
   <div v-if="loader.error.value" class="error">{{ loader.error.value }}</div>

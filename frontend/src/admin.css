@@ -194,7 +194,22 @@
 .admin-table td.details {
   max-width: 460px;
   word-break: break-word;
-  color: rgba(21, 21, 21, 0.75);
+  color: rgba(21, 21, 21, 0.8);
+}
+
+/* Подробности события: каждая строка — один факт */
+.event-details {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  line-height: 1.45;
+}
+
+.event-details li:first-child {
+  color: var(--black);
 }
 
 .admin-table .row-actions {

@@ -169,6 +169,18 @@ export function getSubcategory(categoryId, subId) {
   return category ? category.subs.find((s) => s.id === subId) : undefined
 }
 
+// Подписи категорий для журнала событий админ-панели (в событиях хранятся id)
+export const eventNames = {
+  category: (id) => getCategory(id)?.name || String(id),
+  subcategory: (id) => {
+    for (const c of state.categories) {
+      const sub = c.subs.find((s) => s.id === id)
+      if (sub) return sub.name
+    }
+    return String(id)
+  }
+}
+
 export function getDorm(id) {
   return state.dorms.find((d) => d.id === Number(id))
 }
