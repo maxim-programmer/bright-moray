@@ -340,45 +340,149 @@
   margin-top: 16px;
 }
 
-.settings-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 16px;
+/* ---------- Системные настройки: строка «подпись и подсказка — поле» ----------
+   Поле всегда справа на одной линии с подписью, поэтому длинная подпись не сдвигает соседние поля
+   и строки не идут лесенкой. */
+.setting-list {
+  display: flex;
+  flex-direction: column;
 }
 
-.settings-grid .field small {
-  font-weight: 400;
+.setting-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 176px;
+  gap: 8px 32px;
+  align-items: start;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--hairline);
+  cursor: default;
+}
+
+.setting-row:first-child {
+  padding-top: 4px;
+}
+
+.setting-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.setting-label {
+  font-weight: 500;
+  font-size: 15px;
+}
+
+.setting-hint {
+  max-width: 40rem;
+  font-size: 13px;
+  line-height: 1.5;
   color: var(--muted);
 }
 
+.setting-control {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.setting-input {
+  position: relative;
+  display: block;
+}
+
+.setting-input input {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* единица измерения внутри поля, слева от числа */
+.setting-input:has(.setting-unit) input {
+  padding-left: 40px;
+}
+
+.setting-unit {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 13px;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.setting-default {
+  font-size: 12px;
+  color: var(--muted);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Справочники: категории с подкатегориями, общежития ---------- */
 .ref-list {
   list-style: none;
-  margin: 0 0 14px;
+  margin: 0 0 16px;
   padding: 0;
 }
 
-.ref-list li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--line);
+.ref-list > li {
+  border-bottom: 1px solid var(--hairline);
 }
 
-.ref-list li.sub {
-  padding-left: 28px;
+.ref-list > li:last-child {
   border-bottom: none;
 }
 
-.ref-list .ref-name {
-  flex: 1 1 200px;
+.ref-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  min-height: 44px;
+  padding: 4px 0;
+}
+
+.ref-group > .ref-row .ref-name {
   font-weight: 600;
 }
 
-.ref-list .ref-id {
+.ref-name {
+  flex: 1 1 200px;
+  min-width: 0;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.ref-id {
+  margin-left: 4px;
   font-size: 12px;
+  font-weight: 400;
   color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ref-actions {
+  display: flex;
+  gap: 16px;
+  font-size: 14px;
+}
+
+.ref-actions .link {
+  font-weight: 500;
+}
+
+/* подкатегории — вложенный список с линией слева, без тире и ступенек отступов */
+.ref-subs {
+  list-style: none;
+  margin: 0 0 12px 4px;
+  padding: 0 0 0 16px;
+  border-left: 1px solid var(--hairline);
+}
+
+.ref-subs .ref-row {
+  min-height: 36px;
+  padding: 2px 0;
 }
 
 .ref-add {
@@ -391,6 +495,12 @@
 .ref-add input {
   flex: 1 1 200px;
   width: auto;
+}
+
+.ref-subs .ref-add input {
+  min-height: 34px;
+  padding: 6px 10px;
+  font-size: 14px;
 }
 
 .top-list {
@@ -485,6 +595,14 @@
 
   .admin-bar > .button {
     flex: 1 1 auto;
+  }
+
+  .setting-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .setting-default {
+    text-align: left;
   }
 
   .stat-grid {
@@ -786,14 +904,17 @@
 /* ---------- Настройки: группы полей ---------- */
 
 .settings-group-title {
-  margin: 4px 0 12px;
+  margin: 4px 0 8px;
   font-size: 17px;
 }
 
 .settings-group-title:not(:first-child) {
-  margin-top: 22px;
-  padding-top: 18px;
-  border-top: 1px solid var(--line);
+  margin-top: 32px;
+}
+
+.setting-list + .muted {
+  margin: 12px 0 0;
+  max-width: 48rem;
 }
 
 /* ---------- Карточка рейтинга: формы в строку ---------- */

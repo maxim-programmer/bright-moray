@@ -16,45 +16,47 @@ const FIELDS = [
   {
     key: 'moderationMinAuctions',
     group: 'moderation',
-    label: 'Модерация: новичок — проведено аукционов меньше, шт',
-    hint: 'Лоты авторов, завершивших меньше N аукционов, уходят на модерацию. 0 — признак выключен'
+    label: 'Новичок: завершённых аукционов меньше',
+    unit: 'шт',
+    hint: 'Лоты таких авторов уходят на модерацию. 0 — новичков не проверять'
   },
   {
     key: 'moderationLotsPerHour',
     group: 'moderation',
-    label: 'Модерация: подозрительная активность — лотов за час, шт',
-    hint: 'K-й и следующие лоты за час (считая новый) уходят на модерацию. 0 — признак выключен'
+    label: 'Лотов за час, начиная с',
+    unit: 'шт',
+    hint: 'Этот и следующие лоты автора за час (считая новый) уходят на модерацию. 0 — без ограничения'
   },
   {
     key: 'ratingStart',
     group: 'rating',
-    label: 'Стартовый рейтинг нового пользователя',
-    hint: 'Буфер, чтобы одна сорванная сделка не замораживала новичка сразу. Действует для новых регистраций'
+    label: 'Стартовый рейтинг',
+    hint: 'Запас, чтобы одна сорванная сделка не замораживала новичка. Действует для новых регистраций'
   },
   {
     key: 'ratingDealReward',
     group: 'rating',
-    label: 'Начисление за состоявшуюся сделку',
-    hint: 'Получают обе стороны, когда сделку подтвердили (или одна подтвердила, а вторая молчала 7 дней)'
+    label: 'За состоявшуюся сделку',
+    hint: 'Начисляется обеим сторонам, когда сделку подтвердили или вторая сторона молчала 7 дней'
   },
   {
     key: 'ratingDealPenalty',
     group: 'rating',
-    label: 'Списание за сорванную сделку',
-    hint: 'С того, кто сорвал сделку, — по решению по жалобе «не вышел на связь»'
+    label: 'За сорванную сделку',
+    hint: 'Списывается с того, кто сорвал сделку, по жалобе «не вышел на связь»'
   },
   {
     key: 'ratingComplaintPenalty',
     group: 'rating',
-    label: 'Списание за подтверждённую жалобу',
-    hint: 'С того, на кого пожаловались, когда администратор принял жалобу'
+    label: 'За подтверждённую жалобу',
+    hint: 'Списывается с того, на кого пожаловались, когда администратор принял жалобу'
   },
   {
     key: 'ratingFreezeBelow',
     group: 'rating',
     min: -1000,
-    label: 'Автозаморозка: рейтинг ниже',
-    hint: 'Опустился ниже — аккаунт замораживается автоматически, срок назначает администратор. Не выше стартового'
+    label: 'Автозаморозка, если рейтинг ниже',
+    hint: 'Аккаунт замораживается сам, срок назначает администратор. Не выше стартового рейтинга'
   }
 ]
 const GROUPS = [
@@ -189,14 +191,19 @@ onMounted(loadAll)
     <form v-if="form" class="admin-card" @submit.prevent="saveSettings">
       <template v-for="g in GROUPS" :key="g.id">
         <h3 class="settings-group-title">{{ g.title }}</h3>
-        <div class="settings-grid">
-          <label v-for="f in FIELDS.filter((x) => x.group === g.id)" :key="f.key" class="field">
-            {{ f.label }}
-            <input v-model="form[f.key]" type="number" :min="f.min ?? 0" step="1" />
-            <small>
-              {{ f.hint }}
-              <template v-if="defaults"> По умолчанию: {{ defaults[f.key] }}.</template>
-            </small>
+        <div class="setting-list">
+          <label v-for="f in FIELDS.filter((x) => x.group === g.id)" :key="f.key" class="setting-row">
+            <span class="setting-text">
+              <span class="setting-label">{{ f.label }}</span>
+              <span class="setting-hint">{{ f.hint }}</span>
+            </span>
+            <span class="setting-control">
+              <span class="setting-input">
+                <input v-model="form[f.key]" type="number" :min="f.min ?? 0" step="1" />
+                <span v-if="f.unit" class="setting-unit">{{ f.unit }}</span>
+              </span>
+              <span v-if="defaults" class="setting-default">по умолчанию {{ defaults[f.key] }}</span>
+            </span>
           </label>
         </div>
         <p v-if="g.id === 'moderation'" class="muted small">
@@ -221,26 +228,32 @@ onMounted(loadAll)
   <section class="admin-section">
     <h2>Категории и подкатегории</h2>
     <div class="admin-card">
-      <p v-if="!state.categories.length" class="muted">Категорий пока нет — добавьте первую. Пользователи не смогут создавать лоты, пока их нет.</p>
+      <p v-if="!state.categories.length" class="muted">Категорий пока нет. Пока их нет, создать лот нельзя.</p>
       <ul class="ref-list">
-        <template v-for="c in state.categories" :key="c.id">
-          <li>
+        <li v-for="c in state.categories" :key="c.id" class="ref-group">
+          <div class="ref-row">
             <span class="ref-name">{{ c.name }} <span class="ref-id">{{ c.id }}</span></span>
-            <button class="button small light" type="button" :disabled="refBusy" @click="renameCategory(c)">Переименовать</button>
-            <button class="button small danger" type="button" :disabled="refBusy" @click="removeCategory(c)">Удалить</button>
-          </li>
-          <li v-for="s in c.subs" :key="s.id" class="sub">
-            <span class="ref-name">— {{ s.name }} <span class="ref-id">{{ s.id }}</span></span>
-            <button class="button small light" type="button" :disabled="refBusy" @click="renameSub(c, s)">Переименовать</button>
-            <button class="button small danger" type="button" :disabled="refBusy" @click="removeSub(c, s)">Удалить</button>
-          </li>
-          <li class="sub">
-            <form class="ref-add" @submit.prevent="addSub(c)">
-              <input v-model="newSub[c.id]" type="text" maxlength="200" placeholder="Новая подкатегория" />
-              <button class="button small" type="submit" :disabled="refBusy">Добавить</button>
-            </form>
-          </li>
-        </template>
+            <span class="ref-actions">
+              <button class="link" type="button" :disabled="refBusy" @click="renameCategory(c)">Переименовать</button>
+              <button class="link danger-link" type="button" :disabled="refBusy" @click="removeCategory(c)">Удалить</button>
+            </span>
+          </div>
+          <ul class="ref-subs">
+            <li v-for="s in c.subs" :key="s.id" class="ref-row">
+              <span class="ref-name">{{ s.name }} <span class="ref-id">{{ s.id }}</span></span>
+              <span class="ref-actions">
+                <button class="link" type="button" :disabled="refBusy" @click="renameSub(c, s)">Переименовать</button>
+                <button class="link danger-link" type="button" :disabled="refBusy" @click="removeSub(c, s)">Удалить</button>
+              </span>
+            </li>
+            <li>
+              <form class="ref-add" @submit.prevent="addSub(c)">
+                <input v-model="newSub[c.id]" type="text" maxlength="200" :placeholder="'Подкатегория в «' + c.name + '»'" />
+                <button class="button small light" type="submit" :disabled="refBusy">Добавить</button>
+              </form>
+            </li>
+          </ul>
+        </li>
       </ul>
       <form class="ref-add" @submit.prevent="addCategory">
         <input v-model="newCategory" type="text" maxlength="200" placeholder="Новая категория" />
@@ -253,12 +266,14 @@ onMounted(loadAll)
   <section class="admin-section">
     <h2>Общежития</h2>
     <div class="admin-card">
-      <p v-if="!state.dorms.length" class="muted">Общежитий пока нет — добавьте первое. Без них никто не сможет зарегистрироваться.</p>
+      <p v-if="!state.dorms.length" class="muted">Общежитий пока нет. Без них никто не сможет зарегистрироваться.</p>
       <ul class="ref-list">
-        <li v-for="d in state.dorms" :key="d.id">
+        <li v-for="d in state.dorms" :key="d.id" class="ref-row">
           <span class="ref-name">{{ d.name }} <span class="ref-id">№{{ d.id }}</span></span>
-          <button class="button small light" type="button" :disabled="refBusy" @click="renameDorm(d)">Переименовать</button>
-          <button class="button small danger" type="button" :disabled="refBusy" @click="removeDorm(d)">Удалить</button>
+          <span class="ref-actions">
+            <button class="link" type="button" :disabled="refBusy" @click="renameDorm(d)">Переименовать</button>
+            <button class="link danger-link" type="button" :disabled="refBusy" @click="removeDorm(d)">Удалить</button>
+          </span>
         </li>
       </ul>
       <form class="ref-add" @submit.prevent="addDorm">
