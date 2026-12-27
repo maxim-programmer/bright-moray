@@ -26,7 +26,7 @@
 ## Авторизация
 | Метод | Путь | Тело | Ответ |
 |---|---|---|---|
-| POST | `/auth/register` | `{ name, username, dormId, password, confirm }` | 201 `User` + `recoveryCodes: [string]` + cookie |
+| POST | `/auth/register` | `{ username, dormId, password, confirm }` | 201 `User` + `recoveryCodes: [string]` + cookie |
 | POST | `/auth/login` | `{ username, password }` | `User` + cookie (10 попыток / 5 мин с одного IP) |
 | POST | `/auth/refresh` | — (нужна cookie `refresh_token`) | `{ status, accessExpiresAt }` + новые cookie (ротация) |
 | POST | `/auth/logout` | — | `{ status }`; завершает текущую сессию, стирает cookie; идемпотентен |
@@ -42,7 +42,7 @@
 Правила: никнейм 3–32 (буквы/цифры/`_.-`, без учёта регистра уникален);
 пароль 6–72 байта; `dormId` — из `/dorms`. Telegram не запрашивается и не хранится.
 
-`User = { id, username, name, dormId, createdAt, role, frozen }` — отдаётся только владельцу.
+`User = { id, username, dormId, createdAt, role, frozen }` — отдаётся только владельцу.
 `role`: `user` или `admin` (администраторов назначает только команда `make admin-create`, см. «Админ-панель»).
 Администратор, созданный командой, может не иметь общежития (`dormId: 0`).
 
@@ -84,7 +84,7 @@
 ## Профиль (нужна сессия)
 | Метод | Путь | Тело / ответ |
 |---|---|---|
-| PUT | `/me/profile` | `{ name, dormId }` → `User` |
+| PUT | `/me/profile` | `{ dormId }` → `User` |
 | PUT | `/me/username` | `{ newUsername }` → `User` |
 | PUT | `/me/password` | `{ current, newPassword, confirm }` → `{ status }`; текущий пароль проверяется |
 | GET | `/me/stats` | `{ created, participated, won, sold, rating, deals, complaints }` (`rating` — текущий рейтинг, `deals` — состоявшиеся сделки, `complaints` — подтверждённые жалобы) |
@@ -98,9 +98,9 @@
 
 | Метод | Путь | Ответ |
 |---|---|---|
-| GET | `/users/{id}` | `{ username, name, dorm, stats: { participated, lots, won, rating, deals, complaints }, activeLots: [Lot] }` |
+| GET | `/users/{id}` | `{ username, dorm, stats: { participated, lots, won, rating, deals, complaints }, activeLots: [Lot] }` |
 
-Запрос не требует сессии. Профиль содержит имя, никнейм, название общежития, число аукционов с участием,
+Запрос не требует сессии. Профиль содержит никнейм, название общежития, число аукционов с участием,
 созданных лотов, побед, рейтинг, состоявшихся сделок и подтверждённых жалоб. `complaints` учитывает только жалобы,
 рассмотренные администратором со статусом `resolved`; отклонённые и ожидающие рассмотрения не учитываются.
 `activeLots` содержит только опубликованные лоты пользователя, которые ещё торгуются. Пароль, ID аккаунта, роль,
@@ -169,7 +169,7 @@ durationSec, antiSnipeWindowSec, antiSnipeExtendSec, startsAt|null, hidden?, mod
 * `moderationReason` — причина отказа, снятия или отмены; видна автору лота (и администратору).
 * `currentPrice` — лидирующая ставка или `startPrice`; `minBid` — `startPrice`, пока ставок нет (первая ставка может равняться стартовой цене), далее `currentPrice + step`.
 * `dormId` — общежитие продавца. `myMaxBid` = 0 для анонима или если ставок нет.
-* `contact = { role, name, userId, dialogId? }` — **только** продавцу и победителю завершённого лота со ставками
+* `contact = { role, username, userId, dialogId? }` — **только** продавцу и победителю завершённого лота со ставками
   (`role`: «Победитель» / «Продавец» — роль собеседника). Остальным поля нет. Контакты теперь внутри платформы:
   `dialogId` — диалог с собеседником (создаётся автоматически при завершении аукциона); у лотов, завершённых до появления
   чата, его нет — откройте диалог через `POST /chat/dialogs { userId }`.
@@ -346,7 +346,7 @@ antiSnipeWindowSec?, antiSnipeExtendSec?`): автор присылает лот
 по WebSocket (см. выше), история, «прочитано» и счётчики хранятся в БД; всё, что делается по сокету, доступно и через REST.
 
 ```
-Dialog  = { id, peer: { id, username, name }, lastMessage: Message|null, unread, myReadId, peerReadId,
+Dialog  = { id, peer: { id, username }, lastMessage: Message|null, unread, myReadId, peerReadId,
             blockedByMe, blockedMe, createdAt, updatedAt }
 Message = { id, dialogId, senderId|null, kind: "text"|"system", body, lotId?, createdAt }
 ```
@@ -357,7 +357,7 @@ Message = { id, dialogId, senderId|null, kind: "text"|"system", body, lotId?, cr
 |---|---|---|
 | GET | `/chat/dialogs` | `{ dialogs: [Dialog], unread }` — диалоги с сообщениями, свежие сверху (до 100); `unread` — всего непрочитанных |
 | GET | `/chat/unread` | `{ unread }` — для счётчика на плавающей кнопке |
-| GET | `/chat/users?q=` | `{ users: [{ id, username, name, dialogId? }] }` — поиск по имени и никнейму среди всех пользователей (до 20; без себя и заблокированных; пустой `q` — первые по алфавиту; `dialogId` — диалог уже есть) |
+| GET | `/chat/users?q=` | `{ users: [{ id, username, dialogId? }] }` — поиск по никнейму среди всех пользователей (до 20; без себя и заблокированных; пустой `q` — первые по алфавиту; `dialogId` — диалог уже есть) |
 | POST | `/chat/dialogs` | `{ userId }` → `Dialog` — открыть диалог (при необходимости создать пустой; в списке он появится после первого сообщения) |
 | GET | `/chat/dialogs/{id}` | `Dialog` |
 | GET | `/chat/dialogs/{id}/messages?before=&limit=` | `{ messages: [Message], hasMore, myReadId, peerReadId }` — от старых к новым; `before` — id сообщения, выше которого не брать (подгрузка вверх); `limit` по умолчанию 50, максимум 100 |
@@ -442,8 +442,8 @@ Notification = { id, type, title, body, lotId?, dialogId?, complaintId?, count, 
 | GET | `/complaints/{id}` | `Complaint`. Автор видит всё; тот, на кого жаловались, — без описания и доказательств (`mine: false`); остальным — `404` |
 
 ```
-Complaint = { id, lotId, lotTitle, type, typeLabel, status: open|accepted|rejected, author: { id, username, name },
-              target: { id, username, name }, description?, images?: [{ url, thumb }], messages?: [ComplaintMessage],
+Complaint = { id, lotId, lotTitle, type, typeLabel, status: open|accepted|rejected, author: { id, username },
+              target: { id, username }, description?, images?: [{ url, thumb }], messages?: [ComplaintMessage],
               messagesCount, createdAt, resolvedAt?, resolvedBy?, resolution?, ratingDelta?, sanction?: freeze|block,
               sanctionUntil?, mine }
 ComplaintMessage = { id, senderId (null — системное), kind, body, createdAt }
@@ -464,7 +464,7 @@ ComplaintMessage = { id, senderId (null — системное), kind, body, cre
 
 | Команда | Что делает |
 |---|---|
-| `make admin-create` | Спрашивает `username` и пароль (повтор пароля — в интерактивном режиме). Нет такого пользователя — дополнительно спрашивает имя (необязательно, Enter — пропустить) и создаёт пользователя с ролью `admin`; есть — меняет роль на `admin`, остальные данные не трогает. Хеш пароля (bcrypt) сохраняется в PostgreSQL в обоих случаях; у существующего пользователя сессии отзываются, блокировка снимается |
+| `make admin-create` | Спрашивает `username` и пароль (повтор пароля — в интерактивном режиме). Нет такого пользователя — создаёт пользователя с ролью `admin`; есть — меняет роль на `admin`, остальные данные не трогает. Хеш пароля (bcrypt) сохраняется в PostgreSQL в обоих случаях; у существующего пользователя сессии отзываются, блокировка снимается |
 | `make admin-delete` | Откат (спрашивает `username` и подтверждение). Аккаунт, который создала `admin-create` и у которого нет лотов, ставок и переписки, удаляется; иначе снимается только роль `admin` |
 
 Вход — на общей странице входа по `username`. Правила `username` те же, что при регистрации.
@@ -474,7 +474,7 @@ ComplaintMessage = { id, senderId (null — системное), kind, body, cre
 ### Пользователи
 | Метод | Путь | Описание |
 |---|---|---|
-| GET | `/admin/users` | Список и поиск. Query: `q` (ID, имя или username), `role`, `blocked` (`true`/`false`), `frozen` (`true`/`false`/`auto` — заморожены из-за рейтинга) → `{ users: [AdminUser], … }` |
+| GET | `/admin/users` | Список и поиск. Query: `q` (ID или username), `role`, `blocked` (`true`/`false`), `frozen` (`true`/`false`/`auto` — заморожены из-за рейтинга) → `{ users: [AdminUser], … }` |
 | GET | `/admin/users/{id}` | `{ user: AdminUser, stats: UserStats }` — подробная информация |
 | GET | `/admin/users/{id}/activity` | История активности (события, где пользователь — субъект или исполнитель). Query: `type`, `from`, `to` → `{ events, … }` |
 | GET | `/admin/users/{id}/lots` | Все лоты пользователя любых статусов (`status` — фильтр) → `{ lots, … }` |
@@ -489,7 +489,7 @@ ComplaintMessage = { id, senderId (null — системное), kind, body, cre
 
 Пользователь получает уведомления о заморозке (с причиной и сроком), смене срока и снятии.
 
-`AdminUser = { id, username, name, dormId, createdAt, role, rating, frozen, frozenAuto, blocked, blockedAt, blockedReason?, blockedBy?,
+`AdminUser = { id, username, dormId, createdAt, role, rating, frozen, frozenAuto, blocked, blockedAt, blockedReason?, blockedBy?,
 frozenAt, frozenUntil?, frozenReason?, frozenBy?, lotsCount, bidsCount, lastActivity }`.
 
 ### Жалобы на участников торгов
@@ -523,7 +523,7 @@ frozenAt, frozenUntil?, frozenReason?, frozenBy?, lotsCount, bidsCount, lastActi
 | GET | `/admin/chat/reports/{id}/messages?before=&limit=` | `{ report, messages, hasMore }` — вся переписка диалога **до момента подачи жалобы** (позже написанное недоступно), страницами от новых к старым (`before` — id сообщения). Только для нерассмотренной жалобы (иначе `409 report_closed`). **Каждая страница пишется в журнал** |
 | POST | `/admin/chat/reports/{id}/resolve` | `{ status: "resolved"\|"dismissed", resolution? }` → `{ report }`; `resolved` — нарушение подтверждено, `dismissed` — отклонена. Повторно — `409 already_resolved`. Меры к пользователю — отдельно: `/admin/users/{id}/freeze`, `/block` |
 
-`ChatReport = { id, dialogId, status, reason, reporter: { id, username, name }, reported: { id, username, name },
+`ChatReport = { id, dialogId, status, reason, reporter: { id, username }, reported: { id, username },
 attached, createdAt, resolvedAt, resolvedBy?, resolution? }`. Чтение переписки не меняет «прочитано» у участников. В журнале (`/admin/events`)
 появляются типы `chat.report_created`, `chat.report_resolved`, `chat.admin_read`, а также `user.frozen` и `user.unfrozen`.
 
@@ -543,7 +543,7 @@ attached, createdAt, resolvedAt, resolvedBy?, resolution? }`. Чтение пе�
 | Метод | Путь | Описание |
 |---|---|---|
 | GET | `/admin/auctions` | `status`: `active` (по умолчанию), `finished`, `cancelled`, `all`; `q`, `category`, `sub`, `sort` → `{ auctions: [Lot], … }`. Лоты на модерации сюда не входят |
-| GET | `/admin/auctions/{id}` | `AuctionDetail = { lot, bids, author, winner, finalPrice, closed }`; `author` и `winner` — `{ id, username, name }`; `winner`/`finalPrice` = `null`, пока ставок нет |
+| GET | `/admin/auctions/{id}` | `AuctionDetail = { lot, bids, author, winner, finalPrice, closed }`; `author` и `winner` — `{ id, username }`; `winner`/`finalPrice` = `null`, пока ставок нет |
 | GET | `/admin/auctions/{id}/bids` | История ставок → `{ bids, total }` |
 | POST | `/admin/auctions/{id}/finish` | `{ reason? }` — принудительное завершение идущего аукциона; победитель — текущий лидер → `AuctionDetail` |
 | POST | `/admin/auctions/{id}/cancel` | `{ reason }` — отмена идущего аукциона; ставки остаются в истории → `AuctionDetail` |
@@ -572,7 +572,7 @@ attached, createdAt, resolvedAt, resolvedBy?, resolution? }`. Чтение пе�
 
 `OverallStats = { usersTotal, usersRegistered, usersActive, usersBlocked, lotsCreated, lotsPending, auctionsActive,
 auctionsFinished, auctionsCancelled, bidsTotal, avgBidsPerAuction, topCategories: [{ id, name, lots, bids }],
-topUsers: [{ id, username, name, lots, bids, score }], activeWindowDefault, from, to }`.
+topUsers: [{ id, username, lots, bids, score }], activeWindowDefault, from, to }`.
 `usersActive` — пользователи с собственными действиями в системе за период (если период не задан — за последние 30 суток,
 `activeWindowDefault: true`). `avgBidsPerAuction` — ставок на один аукцион, начавшийся в период. Категории — по числу
 ставок, затем лотов; активные пользователи — по сумме лотов и ставок. `lotsPending` и `usersBlocked` — текущие значения.
@@ -618,7 +618,7 @@ ratingComplaintPenalty, ratingFreezeBelow }`. Модерация новых ло
 в форме создания лота загружать файл через `uploadImage`, а не `URL.createObjectURL`.
 ### Внутренний чат вместо Telegram
 * Убрать поле Telegram из регистрации, профиля и карточки пользователя (бэкенд его не принимает и не отдаёт; лишние поля в
-  запросах игнорируются). Блок контактов на странице лота: вместо `contact.telegram` показывать `contact.name` и кнопку «Написать»
+  запросах игнорируются). Блок контактов на странице лота: вместо `contact.telegram` показывать `contact.username` и кнопку «Написать»
   (`contact.dialogId` → открыть диалог; нет `dialogId` — `POST /chat/dialogs { userId: contact.userId }`).
 * Плавающая кнопка справа снизу: счётчик из `GET /chat/unread` при старте, дальше обновлять по событиям WebSocket
   (`chat_message.unread`, `chat_read.unread`). Окно: список диалогов (`GET /chat/dialogs`), поиск пользователей
