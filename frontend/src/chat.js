@@ -398,19 +398,14 @@ function replaceDialog(dialog) {
   if (chat.active && chat.active.id === dialog.id) chat.active = mergeActive(dialog)
 }
 
-/* ---------- Блокировка и жалоба ---------- */
+/* ---------- Блокировка ---------- */
 
-export async function setBlocked(blocked) {
-  const dialog = chat.active
-  if (!dialog) return
-  const updated = blocked ? await api.blockChatPeer(dialog.id) : await api.unblockChatPeer(dialog.id)
+// Запретить пользователю писать мне или снять запрет. → Dialog
+export async function setPeerBlocked(userId, blocked) {
+  const updated = blocked ? await api.blockChatPeer(userId) : await api.unblockChatPeer(userId)
   replaceDialog(updated)
-  chat.sendError = ''
-}
-
-// → { id, status, attached }
-export function reportDialog(reason) {
-  return api.reportChatDialog(chat.active.id, reason)
+  if (chat.active?.id === updated.id) chat.sendError = ''
+  return updated
 }
 
 export { errorText as chatError }

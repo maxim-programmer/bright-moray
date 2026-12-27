@@ -1,9 +1,10 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import LotCard from '../components/LotCard.vue'
+import ComplaintForm from '../components/complaints/ComplaintForm.vue'
 import { api } from '../api'
-import { openDialog } from '../chat'
+import { openDialog, setPeerBlocked } from '../chat'
 import { state, handleApiError } from '../store'
 
 // Публичный профиль: то, что видят о пользователе другие. Сервер отдаёт только публичные поля
@@ -11,6 +12,7 @@ import { state, handleApiError } from '../store'
 // ID пользователя есть только в адресе страницы: его берут из лота, ставки или чата.
 
 const route = useRoute()
+const router = useRouter()
 const profile = ref(null)
 const loading = ref(true)
 const notFound = ref(false)
@@ -41,7 +43,59 @@ function write() {
   openDialog({ userId: userId.value })
 }
 
-onMounted(load)
+/* --- жалоба и запрет писать --- */
+
+const options = ref(null) // что доступно в форме жалобы; там же — запретил ли я пользователю писать мне
+const complaining = ref(false)
+const sent = ref(null) // только что поданная жалоба
+const actionError = ref('')
+const actionBusy = ref(false)
+
+async function loadOptions() {
+  if (!state.user || isMe.value) return
+  try {
+    const data = await api.complaintOptions(userId.value)
+    if (alive) options.value = data
+  } catch (e) {
+    if (alive && e.status !== 404) actionError.value = handleApiError(e)
+  }
+}
+
+async function complain() {
+  sent.value = null
+  actionError.value = ''
+  await loadOptions() // торги могли закончиться, переписка — начаться
+  if (alive && options.value) complaining.value = true
+}
+
+function closeForm() {
+  complaining.value = false
+  if (route.query.complaint) router.replace({ path: route.path })
+}
+
+function complaintCreated(c) {
+  sent.value = c
+  closeForm()
+}
+
+async function toggleBlock() {
+  actionBusy.value = true
+  actionError.value = ''
+  try {
+    const dialog = await setPeerBlocked(userId.value, !options.value.chatBlocked)
+    options.value = { ...options.value, chatBlocked: dialog.blockedByMe }
+  } catch (e) {
+    actionError.value = handleApiError(e)
+  } finally {
+    actionBusy.value = false
+  }
+}
+
+onMounted(async () => {
+  await Promise.all([load(), loadOptions()])
+  // ссылка «Пожаловаться» со страницы лота: /users/5?complaint=auction&lot=12
+  if (alive && route.query.complaint && options.value) complaining.value = true
+})
 onUnmounted(() => (alive = false))
 </script>
 
@@ -69,7 +123,13 @@ onUnmounted(() => (alive = false))
       </div>
       <div class="profile-actions">
         <router-link v-if="isMe" to="/profile" class="button small light">Мой профиль</router-link>
-        <button v-else-if="state.user" class="button small" type="button" @click="write">Написать</button>
+        <template v-else-if="state.user">
+          <button class="button small" type="button" @click="write">Написать</button>
+          <button class="button small light" type="button" @click="complain">Пожаловаться</button>
+          <button v-if="options" class="button small light" type="button" :disabled="actionBusy" @click="toggleBlock">
+            {{ options.chatBlocked ? 'Разблокировать в чате' : 'Заблокировать в чате' }}
+          </button>
+        </template>
         <router-link v-else :to="{ path: '/login', query: { redirect: route.fullPath } }" class="button small light">
           Войти, чтобы написать
         </router-link>
@@ -83,6 +143,24 @@ onUnmounted(() => (alive = false))
         <div class="stat"><b>{{ profile.stats.complaints }}</b><span>подтверждённых жалоб</span></div>
       </div>
     </section>
+
+    <div v-if="actionError" class="error">{{ actionError }}</div>
+    <p v-if="options?.chatBlocked" class="form-notice info profile-notice">
+      Вы заблокировали {{ profile.username }} в чате: писать друг другу нельзя, пока вы не снимете блокировку.
+    </p>
+    <p v-if="sent" class="form-notice info profile-notice">
+      Жалоба отправлена, решение придёт уведомлением.
+      <router-link :to="'/complaints/' + sent.id" class="link">Открыть жалобу</router-link>
+    </p>
+    <ComplaintForm
+      v-if="complaining"
+      :user="{ id: userId, username: profile.username }"
+      :options="options"
+      :initial-category="String(route.query.complaint || '')"
+      :initial-lot="Number(route.query.lot) || 0"
+      @created="complaintCreated"
+      @cancel="closeForm"
+    />
 
     <section class="public-lots">
       <div class="home-block-head">

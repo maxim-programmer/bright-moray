@@ -209,9 +209,8 @@ export const api = {
   chatMessages: (id, params) => request('GET', `/api/chat/dialogs/${id}/messages${qs(params)}`), // before, limit → { messages, hasMore, myReadId, peerReadId }
   sendChatMessage: (id, body) => request('POST', `/api/chat/dialogs/${id}/messages`, { body }), // → Message
   chatRead: (id, upTo) => request('POST', `/api/chat/dialogs/${id}/read`, upTo ? { upTo } : {}), // → { dialogId, readId, dialogUnread, unread }
-  blockChatPeer: (id) => request('POST', `/api/chat/dialogs/${id}/block`), // → Dialog
-  unblockChatPeer: (id) => request('DELETE', `/api/chat/dialogs/${id}/block`), // → Dialog
-  reportChatDialog: (id, reason) => request('POST', `/api/chat/dialogs/${id}/report`, { reason }), // → { id, status, attached }
+  blockChatPeer: (userId) => request('POST', `/api/users/${userId}/chat-block`), // → Dialog
+  unblockChatPeer: (userId) => request('DELETE', `/api/users/${userId}/chat-block`), // → Dialog
 
   // уведомления
   notifications: (params) => request('GET', `/api/notifications${qs(params)}`), // limit, offset → { notifications, unread, hasMore }
@@ -222,8 +221,9 @@ export const api = {
   saveNotificationSettings: (disabled) => request('PUT', '/api/notifications/settings', { disabled }), // { types, disabled }
 
   // жалобы на участников торгов (после окончания аукциона, одна на лот от одного автора)
-  complaintTypes: () => request('GET', '/api/complaints/types'), // [{ type, label }]
-  // { lotId, targetId, type, description, images: [url], attachChat } → Complaint
+  // { hasChat, lots: [{ id, title, types }], open: [category], chatBlocked } — что доступно в жалобе на пользователя
+  complaintOptions: (userId) => request('GET', `/api/users/${userId}/complaint-options`),
+  // { category, targetId, type, description, lotId?, images?: [url], attachChat? } → Complaint
   createComplaint: (data) => request('POST', '/api/complaints', data),
   myComplaints: (params) => request('GET', `/api/complaints${qs(params)}`), // page → { complaints, total, … }
   complaint: (id) => request('GET', `/api/complaints/${id}`) // → Complaint
@@ -248,16 +248,11 @@ export const adminApi = {
   userRating: (id, params) => request('GET', `${A}/users/${id}/rating${qs(params)}`), // RatingInfo
   adjustRating: (id, delta, reason) => request('POST', `${A}/users/${id}/rating`, { delta, reason }),
 
-  // жалобы на чат. Переписку можно читать только через жалобу; каждое чтение (evidence, messages) пишется в журнал
-  chatReports: (params) => request('GET', `${A}/chat/reports${qs(params)}`), // status, userId, page → { reports, … }
-  chatReport: (id) => request('GET', `${A}/chat/reports/${id}`), // { report } — без текста переписки
-  chatEvidence: (id) => request('GET', `${A}/chat/reports/${id}/evidence`), // { report, messages, hasMore }
-  chatReportMessages: (id, params) => request('GET', `${A}/chat/reports/${id}/messages${qs(params)}`), // before, limit
-  resolveChatReport: (id, data) => request('POST', `${A}/chat/reports/${id}/resolve`, data), // { status, resolution? } → { report }
-
-  // жалобы на участников торгов: очередь, карточка с доказательствами, решение (последствия применяет сервер)
-  complaints: (params) => request('GET', `${A}/complaints${qs(params)}`), // status, type, userId, lotId, page → { complaints, … }
-  complaint: (id) => request('GET', `${A}/complaints/${id}`), // → Complaint (с описанием, скриншотами и перепиской)
+  // жалобы на пользователей: очередь, карточка с доказательствами, решение (последствия применяет сервер)
+  complaints: (params) => request('GET', `${A}/complaints${qs(params)}`), // status, category, type, userId, lotId, page → { complaints, … }
+  complaint: (id) => request('GET', `${A}/complaints/${id}`), // → Complaint (у жалоб на общение — без текста переписки)
+  complaintEvidence: (id) => request('GET', `${A}/complaints/${id}/evidence`), // { messages } — пишется в журнал
+  complaintDialog: (id, params) => request('GET', `${A}/complaints/${id}/messages${qs(params)}`), // before, limit → { messages, hasMore } — пишется в журнал
   // { decision: accept|reject, comment, penalty?, sanction: ''|freeze|block, freezeDays? } → Complaint
   resolveComplaint: (id, data) => request('POST', `${A}/complaints/${id}/resolve`, data),
 

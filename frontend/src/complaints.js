@@ -1,17 +1,87 @@
-// Жалобы на участников торгов: правила формы и подписи. Чистый модуль (без Vue).
-// Те же правила проверяет сервер (db.CreateComplaint); здесь они нужны, чтобы не предлагать заведомо
-// недопустимое: например, «не вышел на связь» — только между продавцом и победителем.
+// Жалобы на пользователей: категории, причины и подписи. Чистый модуль (без Vue).
+// Те же правила проверяет сервер (db.CreateComplaint), он же говорит, что доступно в жалобе на конкретного
+// пользователя (GET /api/users/{id}/complaint-options).
 
 export const COMPLAINT_DESC_MIN = 10 // совпадает с model.ComplaintDescMin
 export const COMPLAINT_DESC_MAX = 2000
 export const COMPLAINT_MAX_IMAGES = 5
 
-export const COMPLAINT_TYPES = [
-  { type: 'no_contact', label: 'Не вышел на связь' },
-  { type: 'suspicious_bids', label: 'Подозрительные ставки' },
-  { type: 'prohibited_item', label: 'Запрещённый товар' },
-  { type: 'other', label: 'Прочее' }
+const OTHER = { type: 'other', label: 'Другое' }
+
+// Совпадает с model.ComplaintCategories; hint и placeholder — только для формы
+export const COMPLAINT_CATEGORIES = [
+  {
+    id: 'chat',
+    label: 'Общение в чате',
+    hint: 'Оскорбления, спам, обман в переписке',
+    placeholder: 'Что именно написал пользователь и когда',
+    types: [
+      { type: 'insult', label: 'Оскорбления или угрозы' },
+      { type: 'spam', label: 'Спам или реклама' },
+      { type: 'fraud', label: 'Мошенничество' },
+      OTHER
+    ]
+  },
+  {
+    id: 'auction',
+    label: 'Аукцион',
+    hint: 'Для продавца и участников завершённых торгов',
+    placeholder: 'Когда договаривались и что пошло не так',
+    types: [
+      { type: 'no_contact', label: 'Не вышел на связь' },
+      { type: 'suspicious_bids', label: 'Подозрительные ставки' },
+      { type: 'prohibited_item', label: 'Запрещённый товар' },
+      OTHER
+    ]
+  },
+  {
+    id: 'profile',
+    label: 'Профиль',
+    hint: 'Неприемлемый никнейм, чужое имя',
+    placeholder: 'Чем никнейм нарушает правила или за кого выдаёт себя пользователь',
+    types: [
+      { type: 'bad_username', label: 'Неприемлемый никнейм' },
+      { type: 'impersonation', label: 'Выдаёт себя за другого' },
+      OTHER
+    ]
+  },
+  {
+    id: 'other',
+    label: 'Прочее',
+    hint: 'Всё, что не подошло выше',
+    placeholder: 'Опишите ситуацию',
+    types: [OTHER]
+  }
 ]
+
+const categoryOf = (id) => COMPLAINT_CATEGORIES.find((c) => c.id === id)
+
+export const categoryLabel = (id) => categoryOf(id)?.label || id || ''
+
+// Категория и причина одной строкой: «Аукцион: не вышел на связь»; у «Другого» — только категория
+export function complaintTitle(category, type) {
+  const c = categoryOf(category)
+  if (!c) return category || ''
+  const t = type === 'other' ? null : c.types.find((x) => x.type === type)
+  return t ? `${c.label}: ${t.label[0].toLowerCase()}${t.label.slice(1)}` : c.label
+}
+
+// Причины для формы. У аукциона они зависят от лота: кто из двоих продавец, кто победитель (lot.types с сервера).
+export function typesFor(category, lot) {
+  const all = categoryOf(category)?.types || []
+  if (category !== 'auction') return all
+  return lot ? all.filter((t) => lot.types.includes(t.type)) : []
+}
+
+// Почему по этой категории сейчас нельзя пожаловаться; пустая строка — можно.
+export function categoryUnavailable(category, options) {
+  if (options.open.includes(category)) return 'Ваша жалоба этой категории уже на рассмотрении. Новую можно подать после решения.'
+  if (category === 'chat' && !options.hasChat) return 'С этим пользователем у вас нет переписки.'
+  if (category === 'auction' && !options.lots.length) {
+    return 'Нет завершённых торгов, где вы оба участвовали и по которым вы ещё не жаловались. Жалоба на аукцион доступна только продавцу и тем, кто делал ставки.'
+  }
+  return ''
+}
 
 export const COMPLAINT_STATUSES = [
   { id: 'open', name: 'Ждут рассмотрения' },
@@ -28,40 +98,16 @@ export const complaintStatusClass = (s) => STATUS_CLASS[s] || 'neutral'
 
 const TERMINAL = ['finished', 'cancelled']
 
-// Участники торгов, на которых может пожаловаться me: продавец и все, кто делал ставки, кроме себя.
-// Пустой список — жаловаться нельзя (торги не закончились или me в них не участвовал).
-export function complaintTargets(lot, bids, me) {
-  if (!lot || !me || !TERMINAL.includes(lot.status)) return []
-  const bidders = new Map()
-  for (const b of bids || []) if (!bidders.has(b.userId)) bidders.set(b.userId, b.username)
-  if (lot.authorId !== me && !bidders.has(me)) return []
-  const out = []
-  if (lot.authorId !== me) out.push({ id: lot.authorId, username: lot.authorUsername, role: 'Продавец' })
-  for (const [id, username] of bidders) {
-    if (id === me || id === lot.authorId) continue
-    out.push({ id, username, role: id === lot.leaderId && lot.status === 'finished' ? 'Победитель' : 'Участник торгов' })
+// На кого со страницы лота вести в форму жалобы: победителя ведём на продавца, продавца — на победителя,
+// остальных участников — на продавца. null — торги не закончились или me в них не участвовал.
+export function complaintTarget(lot, bids, me) {
+  if (!lot || !me || !TERMINAL.includes(lot.status)) return null
+  if (lot.authorId === me) {
+    const top = (bids || []).find((b) => b.userId === lot.leaderId) || (bids || [])[0]
+    return top ? { id: top.userId, username: top.username } : null
   }
-  return out
-}
-
-// Типы жалоб, допустимые на target от me по этому лоту.
-export function complaintTypesFor(lot, bids, me, target) {
-  if (!lot || !target) return []
-  const bidder = (bids || []).some((b) => b.userId === target)
-  const winner = lot.status === 'finished' && lot.leaderId ? lot.leaderId : 0
-  const pair = winner > 0 && ((me === lot.authorId && target === winner) || (me === winner && target === lot.authorId))
-  return COMPLAINT_TYPES.filter((t) => {
-    switch (t.type) {
-      case 'no_contact':
-        return pair
-      case 'prohibited_item':
-        return target === lot.authorId
-      case 'suspicious_bids':
-        return bidder
-      default:
-        return true
-    }
-  })
+  if (!(bids || []).some((b) => b.userId === me)) return null
+  return { id: lot.authorId, username: lot.authorUsername }
 }
 
 // Текст ошибки описания; пустая строка — подходит.

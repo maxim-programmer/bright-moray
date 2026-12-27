@@ -30,7 +30,7 @@ const router = createRouter({
     { path: '/users/:id(\\d+)', component: UserProfileView },
     { path: '/settings', component: SettingsView, meta: { needAuth: true } },
     { path: '/complaints', component: ComplaintsView, meta: { needAuth: true } },
-    { path: '/complaints/:id(\d+)', component: ComplaintView, meta: { needAuth: true } },
+    { path: '/complaints/:id(\\d+)', component: ComplaintView, meta: { needAuth: true } },
     {
       // Панель администратора. Роль проверяет и сервер (каждый /api/admin/* — 403 для не-админа),
       // здесь только не показываем обычному пользователю пустые страницы.
@@ -47,8 +47,6 @@ const router = createRouter({
         { path: 'auctions/:id', component: () => import('./views/admin/AdminAuctionView.vue') },
         { path: 'complaints', component: () => import('./views/admin/AdminComplaints.vue') },
         { path: 'complaints/:id', component: () => import('./views/admin/AdminComplaintView.vue') },
-        { path: 'reports', component: () => import('./views/admin/AdminReports.vue') },
-        { path: 'reports/:id', component: () => import('./views/admin/AdminReportView.vue') },
         { path: 'events', component: () => import('./views/admin/AdminEvents.vue') },
         { path: 'settings', component: () => import('./views/admin/AdminSettings.vue') }
       ]

@@ -1,6 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { complaintTargets, complaintTypesFor, checkDescription, complaintOutcome } from './complaints.js'
+import {
+  categoryUnavailable, checkDescription, complaintOutcome, complaintTarget, complaintTitle, typesFor
+} from './complaints.js'
 
 const lot = { status: 'finished', authorId: 1, authorUsername: 'seller', leaderId: 2 }
 const bids = [
@@ -8,22 +10,34 @@ const bids = [
   { userId: 3, username: 'loser' },
   { userId: 2, username: 'winner' }
 ]
-const types = (me, target, l = lot) => complaintTypesFor(l, bids, me, target).map((t) => t.type)
 
-test('complaintTargets: только участники и только после торгов', () => {
-  assert.deepEqual(complaintTargets({ ...lot, status: 'active' }, bids, 1), [])
-  assert.deepEqual(complaintTargets(lot, bids, 99), []) // не участвовал
-  assert.deepEqual(complaintTargets(lot, bids, 1).map((t) => t.id), [2, 3])
-  const fromLoser = complaintTargets(lot, bids, 3)
-  assert.deepEqual(fromLoser.map((t) => [t.id, t.role]), [[1, 'Продавец'], [2, 'Победитель']])
+test('complaintTarget: только участники и только после торгов', () => {
+  assert.equal(complaintTarget({ ...lot, status: 'active' }, bids, 1), null)
+  assert.equal(complaintTarget(lot, bids, 99), null) // не участвовал
+  assert.equal(complaintTarget(lot, [], 1), null) // ставок не было — жаловаться не на кого
+  assert.deepEqual(complaintTarget(lot, bids, 1), { id: 2, username: 'winner' })
+  assert.deepEqual(complaintTarget(lot, bids, 3), { id: 1, username: 'seller' })
 })
 
-test('complaintTypesFor: «не вышел на связь» — только продавец ↔ победитель', () => {
-  assert.deepEqual(types(1, 2), ['no_contact', 'suspicious_bids', 'other'])
-  assert.deepEqual(types(2, 1), ['no_contact', 'prohibited_item', 'other'])
-  assert.deepEqual(types(3, 1), ['prohibited_item', 'other'])
-  assert.deepEqual(types(1, 3), ['suspicious_bids', 'other'])
-  assert.deepEqual(types(1, 2, { ...lot, status: 'cancelled' }), ['suspicious_bids', 'other'])
+test('typesFor: у аукциона причины зависят от лота', () => {
+  assert.deepEqual(typesFor('auction', { types: ['prohibited_item', 'other'] }).map((t) => t.type), ['prohibited_item', 'other'])
+  assert.deepEqual(typesFor('auction', undefined), [])
+  assert.equal(typesFor('profile').length, 3)
+  assert.deepEqual(typesFor(''), [])
+})
+
+test('categoryUnavailable: объясняет, почему нельзя', () => {
+  const options = { hasChat: false, lots: [], open: ['profile'] }
+  assert.match(categoryUnavailable('chat', options), /нет переписки/)
+  assert.match(categoryUnavailable('auction', options), /Нет завершённых торгов/)
+  assert.match(categoryUnavailable('profile', options), /на рассмотрении/)
+  assert.equal(categoryUnavailable('other', options), '')
+  assert.equal(categoryUnavailable('chat', { ...options, hasChat: true }), '')
+})
+
+test('complaintTitle: категория и причина', () => {
+  assert.equal(complaintTitle('auction', 'no_contact'), 'Аукцион: не вышел на связь')
+  assert.equal(complaintTitle('chat', 'other'), 'Общение в чате')
 })
 
 test('checkDescription и complaintOutcome', () => {

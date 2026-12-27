@@ -8,7 +8,7 @@ import { realtime, subscribeLot } from '../realtime'
 import { openContact } from '../chat'
 import { readLotNotifications } from '../notifications'
 import DealBox from '../components/rating/DealBox.vue'
-import ComplaintBox from '../components/complaints/ComplaintBox.vue'
+import { complaintTarget } from '../complaints'
 import { isLive, canAuthorEdit } from '../status'
 import { formatDuration } from '../auctionParams'
 import {
@@ -86,10 +86,8 @@ const leaderName = computed(() => {
   return bid ? bid.username : '—'
 })
 
-// Жалоба подана: вместо формы — ссылка на неё (одна жалоба на лот)
-function complaintCreated(c) {
-  lot.value = { ...lot.value, myComplaintId: c.id }
-}
+// Жалоба подаётся в профиле второй стороны; отсюда ведём туда с уже выбранным лотом
+const complainAbout = computed(() => complaintTarget(lot.value, bids.value, state.user?.id))
 
 /* --- Уведомления --- */
 
@@ -474,7 +472,6 @@ async function openRandom() {
           <span class="pill cancelled">{{ getStatusText(lot) }}</span>
           <p>Аукцион отменён. Ставки больше не принимаются.</p>
           <p v-if="lot.moderationReason" class="moderation-reason">Причина: {{ lot.moderationReason }}</p>
-          <ComplaintBox :lot="lot" :bids="bids" @created="complaintCreated" />
         </div>
 
         <!-- Завершён -->
@@ -515,9 +512,18 @@ async function openRandom() {
             />
           </div>
           <p v-if="lot.moderationReason" class="moderation-reason">Комментарий администратора: {{ lot.moderationReason }}</p>
-          <ComplaintBox :lot="lot" :bids="bids" @created="complaintCreated" />
           <div v-if="error" class="error">{{ error }}</div>
         </div>
+
+        <p v-if="lot.myComplaintId" class="muted small complaint-line">
+          Вы подали жалобу по этому лоту. <router-link :to="'/complaints/' + lot.myComplaintId" class="link">Открыть жалобу</router-link>
+        </p>
+        <p v-else-if="complainAbout" class="muted small complaint-line">
+          Что-то не так?
+          <router-link :to="{ path: '/users/' + complainAbout.id, query: { complaint: 'auction', lot: lot.id } }" class="link">
+            Пожаловаться на {{ complainAbout.username }}
+          </router-link>
+        </p>
 
         <button class="link small" @click="openRandom">Открыть случайный лот</button>
       </div>

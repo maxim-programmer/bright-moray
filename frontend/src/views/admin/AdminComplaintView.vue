@@ -2,6 +2,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import ComplaintDetails from '../../components/complaints/ComplaintDetails.vue'
+import ComplaintMessages from '../../components/complaints/ComplaintMessages.vue'
 import { adminApi } from '../../api'
 import { FREEZE_TERMS } from '../../rating'
 import { useLoader, useAction } from './useAdmin'
@@ -23,6 +24,30 @@ async function refresh() {
 }
 
 const isOpen = computed(() => complaint.value?.status === 'open')
+
+/* --- переписка по жалобе на общение: открывается осознанно, каждое чтение сервер пишет в журнал --- */
+
+const PAGE = 50
+const evidence = ref(null) // прикреплённые сообщения после загрузки
+const dialog = ref(null) // { messages, hasMore } — вся переписка до жалобы, пока та не рассмотрена
+const loadEvidence = useLoader(() => adminApi.complaintEvidence(id.value))
+const loadDialog = useLoader((before) => adminApi.complaintDialog(id.value, { before, limit: PAGE }))
+
+async function showEvidence() {
+  const data = await loadEvidence.run()
+  if (data) evidence.value = data.messages
+}
+
+async function showDialog(older = false) {
+  const data = await loadDialog.run(older ? dialog.value.messages[0]?.id : undefined)
+  if (!data) {
+    if (loadDialog.status.value === 409) refresh() // жалобу успели рассмотреть
+    return
+  }
+  dialog.value = older ? { messages: [...data.messages, ...dialog.value.messages], hasMore: data.hasMore } : data
+}
+
+/* --- решение --- */
 
 const decision = ref('accept')
 const comment = ref('')
@@ -56,6 +81,7 @@ async function resolve() {
     return
   }
   complaint.value = res
+  dialog.value = null // вся переписка рассмотренной жалобы недоступна
   comment.value = ''
 }
 
@@ -78,6 +104,34 @@ onMounted(refresh)
       ·
       <router-link :to="'/admin/users/' + complaint.target.id" class="admin-link">карточка пользователя (рейтинг, заморозка)</router-link>
     </p>
+
+    <div v-if="complaint.category === 'chat'" class="admin-card">
+      <h2>Переписка</h2>
+      <p class="muted small">
+        Каждый просмотр записывается в журнал событий: кто читал, по какой жалобе и сколько сообщений.
+      </p>
+      <div class="admin-actions">
+        <button class="button small" type="button" :disabled="loadEvidence.loading.value" @click="showEvidence">
+          Показать приложенные сообщения ({{ complaint.messagesCount }})
+        </button>
+        <button v-if="isOpen" class="button small light" type="button" :disabled="loadDialog.loading.value" @click="showDialog(false)">
+          Открыть всю переписку до жалобы
+        </button>
+      </div>
+      <div v-if="loadEvidence.error.value" class="error">{{ loadEvidence.error.value }}</div>
+      <div v-if="loadDialog.error.value" class="error">{{ loadDialog.error.value }}</div>
+      <template v-if="evidence">
+        <h3 class="chart-heading">Приложено к жалобе</h3>
+        <ComplaintMessages :messages="evidence" :complaint="complaint" admin />
+      </template>
+      <template v-if="dialog">
+        <h3 class="chart-heading">Вся переписка до жалобы</h3>
+        <button v-if="dialog.hasMore" class="button small light" type="button" :disabled="loadDialog.loading.value" @click="showDialog(true)">
+          Показать более ранние
+        </button>
+        <ComplaintMessages :messages="dialog.messages" :complaint="complaint" admin />
+      </template>
+    </div>
 
     <form v-if="isOpen" class="admin-card" @submit.prevent="resolve">
       <h2>Решение</h2>

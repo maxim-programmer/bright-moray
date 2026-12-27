@@ -1,11 +1,13 @@
 <script setup>
 import { computed } from 'vue'
 import { formatDate } from '../../store'
-import { complaintStatusText, complaintStatusClass, complaintOutcome } from '../../complaints'
+import { complaintStatusText, complaintStatusClass, complaintOutcome, categoryLabel } from '../../complaints'
+import ComplaintMessages from './ComplaintMessages.vue'
 
 // Жалоба: стороны, описание, скриншоты, приложенная переписка и решение. Общая для пользователя и
 // администратора (admin — ссылки ведут в панель). Тот, на кого пожаловались, получает жалобу без
-// описания и доказательств — эти блоки тогда не показываются.
+// описания и доказательств — эти блоки тогда не показываются. Переписку по жалобе на общение администратор
+// открывает отдельно (AdminComplaintView): каждое чтение пишется в журнал.
 const props = defineProps({
   complaint: { type: Object, required: true },
   admin: { type: Boolean, default: false }
@@ -15,18 +17,6 @@ const c = computed(() => props.complaint)
 const userLink = (id) => (props.admin ? '/admin/users/' : '/users/') + id
 const lotLink = computed(() => (props.admin ? '/admin/auctions/' : '/lots/') + c.value.lotId)
 const outcome = computed(() => complaintOutcome(c.value, formatDate))
-
-function sender(m) {
-  if (m.senderId == null) return 'Система'
-  if (m.senderId === c.value.author.id) return c.value.author.username
-  if (m.senderId === c.value.target.id) return c.value.target.username
-  return '№' + m.senderId
-}
-
-function side(m) {
-  if (m.senderId == null) return 'system'
-  return m.senderId === c.value.author.id ? 'author' : 'target'
-}
 </script>
 
 <template>
@@ -36,13 +26,21 @@ function side(m) {
       <span class="pill" :class="complaintStatusClass(c.status)">{{ complaintStatusText(c.status) }}</span>
     </h2>
     <dl class="kv">
-      <dt>Лот</dt>
-      <dd><router-link :to="lotLink" class="link">{{ c.lotTitle }}</router-link></dd>
-      <dt>Причина</dt><dd>{{ c.typeLabel }}</dd>
-      <dt>Подал</dt>
-      <dd><router-link :to="userLink(c.author.id)" class="link">{{ c.author.username }}</router-link></dd>
+      <dt>Категория</dt><dd>{{ categoryLabel(c.category) }}</dd>
+      <template v-if="c.category !== 'other'"><dt>Причина</dt><dd>{{ c.typeLabel }}</dd></template>
+      <template v-if="c.lotId">
+        <dt>Лот</dt>
+        <dd><router-link :to="lotLink" class="link">{{ c.lotTitle }}</router-link></dd>
+      </template>
+      <template v-if="c.author.id">
+        <dt>Подал</dt>
+        <dd><router-link :to="userLink(c.author.id)" class="link">{{ c.author.username }}</router-link></dd>
+      </template>
       <dt>На кого</dt>
-      <dd><router-link :to="userLink(c.target.id)" class="link">{{ c.target.username }}</router-link></dd>
+      <dd>
+        <router-link :to="userLink(c.target.id)" class="link">{{ c.target.username }}</router-link>
+        <span v-if="c.targetWas" class="muted"> (на момент жалобы — {{ c.targetWas }})</span>
+      </dd>
       <dt>Подана</dt><dd>{{ formatDate(c.createdAt) }}</dd>
       <template v-if="c.status !== 'open'">
         <dt>Рассмотрена</dt><dd>{{ c.resolvedAt ? formatDate(c.resolvedAt) : '—' }}</dd>
@@ -51,7 +49,7 @@ function side(m) {
       </template>
     </dl>
     <p v-if="!c.mine" class="muted small">
-      Описание и доказательства видят только автор жалобы и администратор.
+      {{ c.author.id ? 'Описание и доказательства видят' : 'Описание, доказательства и имя заявителя видят' }} только автор жалобы и администратор.
     </p>
   </div>
 
@@ -72,15 +70,7 @@ function side(m) {
     <div v-if="c.messages && c.messages.length" class="complaint-card">
       <h3>Переписка сторон</h3>
       <p class="muted small">Копия последних сообщений на момент подачи жалобы.</p>
-      <ol class="complaint-chat">
-        <li v-for="m in c.messages" :key="m.id" :class="side(m)">
-          <div class="meta">
-            <b v-if="m.senderId != null">{{ sender(m) }}</b>
-            <span class="muted">{{ formatDate(m.createdAt) }}</span>
-          </div>
-          <div class="complaint-text">{{ m.body }}</div>
-        </li>
-      </ol>
+      <ComplaintMessages :messages="c.messages" :complaint="c" :admin="admin" />
     </div>
   </template>
 </template>

@@ -74,7 +74,7 @@ test('события без своей подписи раньше выводи�
   for (const e of cases) assertReadable(eventDetails(e))
   assert.deepEqual(eventDetails(cases[0]), ['Рейтинг 10 → 5 (−5)', 'Причина: Жалоба №3'])
   assert.deepEqual(eventDetails(cases[2]), ['Новый срок: бессрочно, до решения администратора'])
-  assert.deepEqual(eventDetails(cases[6]), ['Жалоба №7', 'Не вышел на связь: принята', 'Рейтинг −3', 'Санкция: заморозка', 'Комментарий: Подтверждено'])
+  assert.deepEqual(eventDetails(cases[6]), ['Жалоба №7', 'Аукцион: не вышел на связь — принята', 'Рейтинг −3', 'Санкция: заморозка', 'Комментарий: Подтверждено'])
   assert.deepEqual(eventDetails(cases[7]), [])
 })
 

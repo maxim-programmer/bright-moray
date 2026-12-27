@@ -1,4 +1,5 @@
 // Подписи для админ-панели. Чистые функции — проверяются тестами (format.test.js).
+import { complaintTitle } from '../../complaints.js'
 
 // Подписи полей в событиях «изменено»: как значение показать человеку
 const MONEY = (v) => money(v)
@@ -43,23 +44,12 @@ const LOT_STATUSES = {
   cancelled: 'отменён'
 }
 
-// Решение по жалобе на чат и что именно прочитал администратор
-const REPORT_DECISIONS = {
-  resolved: 'нарушение подтверждено',
-  dismissed: 'жалоба отклонена'
-}
+// Что именно прочитал администратор по жалобе на общение
 const CHAT_READ_SCOPES = {
   evidence: 'прочитаны прикреплённые сообщения',
   dialog: 'прочитана переписка до жалобы'
 }
 
-// Жалобы на участников торгов (совпадает с COMPLAINT_TYPES в complaints.js)
-const COMPLAINT_TYPES = {
-  no_contact: 'не вышел на связь',
-  suspicious_bids: 'подозрительные ставки',
-  prohibited_item: 'запрещённый товар',
-  other: 'прочее'
-}
 const COMPLAINT_DECISIONS = { accepted: 'принята', rejected: 'отклонена' }
 const SANCTIONS = { freeze: 'заморозка', block: 'блокировка' }
 const DEAL_SIDES = { seller: 'продавец', buyer: 'победитель' }
@@ -259,15 +249,9 @@ export function eventDetails(e, names = plainNames) {
     case 'settings.updated':
       add(...changeLines(d.changes, names))
       break
-    case 'chat.report_created':
-      add(`Жалоба №${d.reportId}`, d.dialogId ? `Диалог №${d.dialogId}` : '', `Прикреплено сообщений: ${d.attached ?? 0}`)
-      break
-    case 'chat.report_resolved':
-      add(`Жалоба №${d.reportId}`, capitalize(REPORT_DECISIONS[d.status] || ''), d.resolution ? `Решение: ${d.resolution}` : '')
-      break
     case 'chat.admin_read':
       add(
-        `Жалоба №${d.reportId}`,
+        `Жалоба №${d.complaintId}`,
         capitalize(CHAT_READ_SCOPES[d.scope] || ''),
         `Сообщений: ${d.messages ?? 0}`,
         d.before ? `Раньше сообщения №${d.before}` : ''
@@ -276,7 +260,7 @@ export function eventDetails(e, names = plainNames) {
     case 'complaint.created':
       add(
         `Жалоба №${d.complaintId}`,
-        capitalize(COMPLAINT_TYPES[d.type] || ''),
+        complaintTitle(d.category || 'auction', d.type), // до единой системы жалобы были только на аукцион
         d.images ? `Скриншотов: ${d.images}` : '',
         d.messages ? `Сообщений из чата: ${d.messages}` : ''
       )
@@ -284,7 +268,7 @@ export function eventDetails(e, names = plainNames) {
     case 'complaint.resolved':
       add(
         `Жалоба №${d.complaintId}`,
-        [capitalize(COMPLAINT_TYPES[d.type] || ''), COMPLAINT_DECISIONS[d.decision]].filter(Boolean).join(': '),
+        [complaintTitle(d.category || 'auction', d.type), COMPLAINT_DECISIONS[d.decision]].filter(Boolean).join(' — '),
         d.ratingDelta ? `Рейтинг ${signed(d.ratingDelta)}` : '',
         SANCTIONS[d.sanction] ? `Санкция: ${SANCTIONS[d.sanction]}` : '',
         d.comment ? `Комментарий: ${d.comment}` : ''

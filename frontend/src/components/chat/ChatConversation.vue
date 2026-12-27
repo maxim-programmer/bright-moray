@@ -1,10 +1,9 @@
 <script setup>
 import { ref, computed, watch, nextTick, onMounted } from 'vue'
 import { state } from '../../store'
-import { chat, backToList, closeChat, loadOlder, sendMessage, setBlocked, reportDialog, chatError, markActiveRead } from '../../chat'
+import { chat, backToList, closeChat, loadOlder, sendMessage, setPeerBlocked, chatError, markActiveRead } from '../../chat'
 import {
   MAX_MESSAGE_LENGTH,
-  MAX_REPORT_LENGTH,
   charCount,
   isSystem,
   isReadByPeer,
@@ -14,19 +13,14 @@ import {
   normalizeBody
 } from '../../chatUtil'
 
-// Переписка в окне чата: история с подгрузкой вверх, отправка, «прочитано», блокировка и жалоба.
+// Переписка в окне чата: история с подгрузкой вверх, отправка, «прочитано». Пожаловаться и
+// заблокировать собеседника можно в его профиле (ссылка — никнейм в шапке); здесь только снятие блокировки.
 
 const list = ref(null)
 const input = ref(null)
 const text = ref('')
-const menuOpen = ref(false)
-const modal = ref('') // '' | 'report' | 'block' | 'unblock'
-const modalBusy = ref(false)
-const modalError = ref('')
-const reason = ref('')
-const reasonInput = ref(null)
-const modalCancel = ref(null)
-const notice = ref('') // «Жалоба отправлена…»
+const unblocking = ref(false)
+const unblockError = ref('')
 
 const dialog = computed(() => chat.active)
 const me = computed(() => state.user?.id)
@@ -35,7 +29,6 @@ const blockReason = computed(() => composeBlockReason(dialog.value, state.user))
 const length = computed(() => charCount(normalizeBody(text.value)))
 const tooLong = computed(() => length.value > MAX_MESSAGE_LENGTH)
 const canSend = computed(() => dialog.value && !blockReason.value && length.value > 0 && !tooLong.value)
-const reasonLength = computed(() => charCount(reason.value.trim()))
 
 // Сообщения с разделителями дней
 const items = computed(() => {
@@ -108,7 +101,6 @@ function onScroll() {
 
 // На телефоне окно чата закрывает весь экран — прячем его, чтобы был виден открытый профиль
 function onProfileClick() {
-  menuOpen.value = false
   if (window.matchMedia('(max-width: 560px)').matches) closeChat()
 }
 
@@ -132,59 +124,17 @@ function onKeydown(e) {
   }
 }
 
-/* --- меню: блокировка и жалоба --- */
+/* --- снятие блокировки --- */
 
-function openModal(kind) {
-  menuOpen.value = false
-  modalError.value = ''
-  reason.value = ''
-  modal.value = kind
-  // autofocus не срабатывает у элементов, добавленных позже; в подтверждении фокус — на «Отмена»
-  nextTick(() => (kind === 'report' ? reasonInput.value : modalCancel.value)?.focus())
-}
-
-function closeModal() {
-  if (modalBusy.value) return
-  modal.value = ''
-}
-
-async function confirmBlock() {
-  if (modalBusy.value) return
-  modalBusy.value = true
-  modalError.value = ''
+async function unblock() {
+  unblocking.value = true
+  unblockError.value = ''
   try {
-    await setBlocked(modal.value === 'block')
-    modal.value = ''
+    await setPeerBlocked(dialog.value.peer.id, false)
   } catch (e) {
-    modalError.value = chatError(e)
+    unblockError.value = chatError(e)
   } finally {
-    modalBusy.value = false
-  }
-}
-
-async function submitReport() {
-  if (modalBusy.value) return
-  const value = reason.value.trim()
-  if (!value) {
-    modalError.value = 'Опишите, что не так'
-    return
-  }
-  if (reasonLength.value > MAX_REPORT_LENGTH) {
-    modalError.value = `Текст жалобы не длиннее ${MAX_REPORT_LENGTH} символов`
-    return
-  }
-  modalBusy.value = true
-  modalError.value = ''
-  try {
-    const res = await reportDialog(value)
-    modal.value = ''
-    notice.value = res.attached
-      ? `Жалоба отправлена. Администратор увидит последние сообщения (${res.attached}) и разберётся.`
-      : 'Жалоба отправлена. Администратор разберётся.'
-  } catch (e) {
-    modalError.value = chatError(e)
-  } finally {
-    modalBusy.value = false
+    unblocking.value = false
   }
 }
 
@@ -193,9 +143,7 @@ watch(
   () => dialog.value?.id,
   () => {
     text.value = ''
-    notice.value = ''
-    menuOpen.value = false
-    modal.value = ''
+    unblockError.value = ''
     firstId = lastId = null
   }
 )
@@ -221,14 +169,6 @@ onMounted(() => {
     <div v-else class="chat-peer">
       <b>{{ chat.opening ? 'Открываем диалог…' : 'Диалог' }}</b>
     </div>
-    <div v-if="dialog" class="chat-menu">
-      <button class="chat-icon-button" type="button" aria-label="Действия с диалогом" :aria-expanded="menuOpen" @click="menuOpen = !menuOpen">⋯</button>
-      <div v-if="menuOpen" class="chat-menu-list" role="menu">
-        <button v-if="!dialog.blockedByMe" type="button" role="menuitem" @click="openModal('block')">Заблокировать</button>
-        <button v-else type="button" role="menuitem" @click="openModal('unblock')">Разблокировать</button>
-        <button type="button" role="menuitem" class="danger" @click="openModal('report')">Пожаловаться</button>
-      </div>
-    </div>
     <button class="chat-icon-button" type="button" aria-label="Закрыть чат" @click="closeChat">×</button>
   </header>
 
@@ -238,7 +178,7 @@ onMounted(() => {
   </div>
 
   <template v-else>
-    <div ref="list" class="chat-messages" aria-live="polite" @scroll.passive="onScroll" @click="menuOpen = false">
+    <div ref="list" class="chat-messages" aria-live="polite" @scroll.passive="onScroll">
       <div v-if="chat.olderLoading" class="chat-older muted small">Загружаем ранние сообщения…</div>
       <button v-else-if="chat.hasMore" class="chat-older link small" type="button" @click="loadOlder">Показать ранние сообщения</button>
       <div v-if="chat.messagesError" class="error chat-inline-error">{{ chat.messagesError }}</div>
@@ -272,14 +212,10 @@ onMounted(() => {
       </div>
     </div>
 
-    <div v-if="notice" class="chat-notice success">
-      {{ notice }}
-      <button class="chat-icon-button small" type="button" aria-label="Скрыть" @click="notice = ''">×</button>
-    </div>
-
     <div v-if="blockReason" class="chat-blocked">
       {{ blockReason }}
-      <button v-if="dialog && dialog.blockedByMe" class="link small" type="button" @click="openModal('unblock')">Разблокировать</button>
+      <button v-if="dialog && dialog.blockedByMe" class="link small" type="button" :disabled="unblocking" @click="unblock">Разблокировать</button>
+      <span v-if="unblockError" class="error">{{ unblockError }}</span>
     </div>
     <form v-else class="chat-compose" @submit.prevent="submit">
       <div v-if="chat.sendError" class="error chat-inline-error">{{ chat.sendError }}</div>
@@ -300,57 +236,4 @@ onMounted(() => {
       </div>
     </form>
   </template>
-
-  <div v-if="modal" class="chat-modal-backdrop" @click.self="closeModal">
-    <form
-      v-if="modal === 'report'"
-      class="chat-modal"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Пожаловаться"
-      @submit.prevent="submitReport"
-      @keydown.esc.stop="closeModal"
-    >
-      <h3>Пожаловаться на переписку</h3>
-      <p class="muted small">
-        К жалобе прикрепятся последние сообщения этого диалога. Администратор прочитает их, только чтобы разобраться с жалобой.
-      </p>
-      <label class="field">
-        Что случилось
-        <textarea ref="reasonInput" v-model="reason" rows="4" maxlength="600"></textarea>
-      </label>
-      <div class="chat-counter small" :class="{ over: reasonLength > MAX_REPORT_LENGTH }">{{ reasonLength }} / {{ MAX_REPORT_LENGTH }}</div>
-      <div v-if="modalError" class="error">{{ modalError }}</div>
-      <div class="chat-modal-actions">
-        <button type="button" class="button small light" :disabled="modalBusy" @click="closeModal">Отмена</button>
-        <button type="submit" class="button small danger" :disabled="modalBusy">{{ modalBusy ? 'Отправляем…' : 'Отправить жалобу' }}</button>
-      </div>
-    </form>
-
-    <form
-      v-else
-      class="chat-modal"
-      role="dialog"
-      aria-modal="true"
-      :aria-label="modal === 'block' ? 'Заблокировать' : 'Разблокировать'"
-      @submit.prevent="confirmBlock"
-      @keydown.esc.stop="closeModal"
-    >
-      <h3>{{ modal === 'block' ? `Заблокировать ${peerName}?` : `Разблокировать ${peerName}?` }}</h3>
-      <p class="muted small">
-        {{
-          modal === 'block'
-            ? 'Пока блокировка включена, ни вы, ни собеседник не сможете писать в этот диалог. Разблокировать можно в любой момент.'
-            : 'Вы снова сможете переписываться в этом диалоге.'
-        }}
-      </p>
-      <div v-if="modalError" class="error">{{ modalError }}</div>
-      <div class="chat-modal-actions">
-        <button ref="modalCancel" type="button" class="button small light" :disabled="modalBusy" @click="closeModal">Отмена</button>
-        <button type="submit" class="button small" :class="{ danger: modal === 'block' }" :disabled="modalBusy">
-          {{ modalBusy ? 'Подождите…' : modal === 'block' ? 'Заблокировать' : 'Разблокировать' }}
-        </button>
-      </div>
-    </form>
-  </div>
 </template>

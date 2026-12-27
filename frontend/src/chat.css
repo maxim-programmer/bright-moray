@@ -124,50 +124,6 @@
   background: rgba(255, 255, 255, 0.15);
 }
 
-.chat-icon-button.small {
-  width: 24px;
-  height: 24px;
-  font-size: 18px;
-}
-
-.chat-menu {
-  position: relative;
-}
-
-.chat-menu-list {
-  position: absolute;
-  top: 40px;
-  right: 0;
-  z-index: 3;
-  min-width: 180px;
-  padding: 6px;
-  display: flex;
-  flex-direction: column;
-  background: var(--white);
-  border-radius: 8px;
-  box-shadow: var(--shadow-hover);
-}
-
-.chat-menu-list button {
-  padding: 9px 12px;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--black);
-  font-size: 14px;
-  font-weight: 600;
-  text-align: left;
-  cursor: pointer;
-}
-
-.chat-menu-list button:hover {
-  background: var(--page);
-}
-
-.chat-menu-list button.danger {
-  color: var(--danger);
-}
-
 .chat-tabs {
   display: flex;
   border-bottom: 1px solid var(--line);
@@ -423,16 +379,6 @@
   align-self: center;
 }
 
-.chat-notice {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  margin: 0;
-  padding: 8px 12px;
-  font-size: 13px;
-  border-radius: 0;
-}
-
 .chat-blocked {
   padding: 12px 14px;
   border-top: 1px solid var(--line);
@@ -474,8 +420,7 @@
   height: 42px;
 }
 
-.chat-compose .button:disabled,
-.chat-modal .button:disabled {
+.chat-compose .button:disabled {
   opacity: 0.55;
   cursor: not-allowed;
 }
@@ -489,46 +434,6 @@
 .chat-counter.over {
   color: var(--error);
   font-weight: 600;
-}
-
-.chat-modal-backdrop {
-  position: absolute;
-  inset: 0;
-  z-index: 5;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
-  background: rgba(21, 21, 21, 0.45);
-}
-
-.chat-modal {
-  width: 100%;
-  padding: 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  background: var(--white);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-hover);
-}
-
-.chat-modal p {
-  margin: 0;
-}
-
-.chat-modal textarea {
-  min-height: 90px;
-}
-
-.chat-modal .chat-counter {
-  margin-top: -6px;
-}
-
-.chat-modal-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
 }
 
 /* Кнопка «Написать» в блоке контактов на странице лота */

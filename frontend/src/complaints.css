@@ -1,26 +1,65 @@
-/* Жалобы на участников торгов: форма на странице лота, страницы «Мои жалобы» и карточка жалобы */
+/* Жалобы на пользователей: форма в профиле, страницы «Мои жалобы» и карточка жалобы */
 
-.complaint-box {
-  margin-top: 12px;
+.profile-notice {
+  margin-bottom: 16px;
+}
+
+.complaint-line {
+  margin: 12px 0;
 }
 
 .complaint-form {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  margin-top: 8px;
-  padding: 14px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--white);
+  gap: 16px;
+  max-width: 640px;
 }
 
-.complaint-form h3 {
-  margin: 0;
-}
-
+.complaint-form h2,
 .complaint-form p {
   margin: 0;
+}
+
+.complaint-categories {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.complaint-categories legend {
+  padding: 0;
+  margin-bottom: 6px;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.complaint-category {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.complaint-category input {
+  margin: 5px 0 0;
+}
+
+.complaint-category .muted {
+  display: block;
+  font-weight: 400;
+}
+
+.complaint-category.selected {
+  border-color: var(--main);
 }
 
 .complaint-check {
@@ -213,6 +252,10 @@
 }
 
 @media (max-width: 600px) {
+  .complaint-categories {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .complaint-row {
     grid-template-columns: minmax(0, 1fr);
   }

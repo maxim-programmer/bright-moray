@@ -1,7 +1,6 @@
 // Чистые функции чата (без Vue и сети) — проверяются тестами (chatUtil.test.js).
 
 export const MAX_MESSAGE_LENGTH = 1000 // как на сервере (model.ChatMaxBodyRunes), считаем символы
-export const MAX_REPORT_LENGTH = 500
 
 // Длина в символах (а не в UTF-16 единицах): эмодзи считается за один символ, как на сервере
 export function charCount(text) {

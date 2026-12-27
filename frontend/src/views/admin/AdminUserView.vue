@@ -206,10 +206,8 @@ watch(eventType, () => {
           </dd>
           <dt>Причина заморозки</dt><dd>{{ user.frozenReason || 'не указана' }}</dd>
         </template>
-        <dt>Жалобы по сделкам</dt>
+        <dt>Жалобы</dt>
         <dd><router-link :to="{ path: '/admin/complaints', query: { userId: user.id, status: '' } }" class="admin-link">поданные пользователем и на него</router-link></dd>
-        <dt>Жалобы на чат</dt>
-        <dd><router-link :to="{ path: '/admin/reports', query: { userId: user.id, status: '' } }" class="admin-link">жалобы на пользователя</router-link></dd>
       </dl>
       <div v-if="action.error.value && !dialog" class="error">{{ action.error.value }}</div>
       <div class="admin-actions">
