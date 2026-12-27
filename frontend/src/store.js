@@ -134,11 +134,11 @@ export const PAGE_SIZE = 20 // столько лотов сервер отдаё
 export const sortOptions = [
   { id: 'ending', name: 'Скоро завершатся' },
   { id: 'new', name: 'Сначала новые' },
+  { id: 'bids', name: 'Больше ставок' },
+  { id: 'title_asc', name: 'Название: по возрастанию' },
+  { id: 'title_desc', name: 'Название: по убыванию' },
   { id: 'price_asc', name: 'Цена: по возрастанию' },
-  { id: 'price_desc', name: 'Цена: по убыванию' },
-  { id: 'title_asc', name: 'Название: А → Я' },
-  { id: 'title_desc', name: 'Название: Я → А' },
-  { id: 'bids', name: 'Больше ставок' }
+  { id: 'price_desc', name: 'Цена: по убыванию' }
 ]
 
 export const statusOptions = [
