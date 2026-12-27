@@ -1,10 +1,10 @@
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import LotCard from '../components/LotCard.vue'
 import ComplaintForm from '../components/complaints/ComplaintForm.vue'
 import { api } from '../api'
-import { openDialog, setPeerBlocked } from '../chat'
+import { chat, openDialog, setPeerBlocked } from '../chat'
 import { state, handleApiError } from '../store'
 
 // Публичный профиль: то, что видят о пользователе другие. Сервер отдаёт только публичные поля
@@ -90,6 +90,14 @@ async function toggleBlock() {
     actionBusy.value = false
   }
 }
+
+// блокировку могли снять в открытом окне чата
+watch(
+  () => (chat.active?.peer.id === userId.value ? chat.active.blockedByMe : null),
+  (blocked) => {
+    if (blocked !== null && options.value) options.value = { ...options.value, chatBlocked: blocked }
+  }
+)
 
 onMounted(async () => {
   await Promise.all([load(), loadOptions()])

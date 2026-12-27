@@ -90,7 +90,7 @@ async function submit() {
   }
 }
 
-onMounted(() => root.value?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }))
+onMounted(() => root.value?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
 </script>
 
 <template>

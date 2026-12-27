@@ -8,6 +8,10 @@
   margin: 12px 0;
 }
 
+.complaint-card:has(> .complaint-form) {
+  scroll-margin-top: 84px; /* высота закреплённой шапки */
+}
+
 .complaint-form {
   display: flex;
   flex-direction: column;
