@@ -15,16 +15,28 @@ import {
 
 const activeTotal = ref(0)
 const endingSoon = ref([])
+const randomLot = ref(null)
 const newest = ref([])
 const loading = ref(true)
 const error = ref('')
 
+// Случайный активный лот для первого экрана; без него страница всё равно полезна, поэтому ошибку не показываем
+async function loadRandom() {
+  try {
+    const { id } = await api.randomLot()
+    return id ? await api.lot(id) : null
+  } catch {
+    return null
+  }
+}
+
 onMounted(async () => {
   try {
     // по умолчанию сервер отдаёт активные лоты, отсортированные по близости окончания
-    const [ending, fresh] = await Promise.all([api.lots(), api.lots({ sort: 'new' })])
+    const [ending, fresh, random] = await Promise.all([api.lots(), api.lots({ sort: 'new' }), loadRandom()])
     activeTotal.value = ending.total
     endingSoon.value = ending.lots.slice(0, 5)
+    randomLot.value = random
     newest.value = fresh.lots.slice(0, 4)
   } catch (e) {
     error.value = handleApiError(e)
@@ -33,9 +45,9 @@ onMounted(async () => {
   }
 })
 
-// Лот, который завершится раньше всех, — в первом экране; остальные — в ряду ниже
-const spotlight = computed(() => endingSoon.value.find((l) => getStatus(l) === 'active') || null)
-const endingRest = computed(() => endingSoon.value.filter((l) => l !== spotlight.value).slice(0, 4))
+// В первом экране — случайный лот, пока идут торги; в ряду ниже он не повторяется
+const spotlight = computed(() => (randomLot.value && getStatus(randomLot.value) === 'active' ? randomLot.value : null))
+const endingRest = computed(() => endingSoon.value.filter((l) => l.id !== spotlight.value?.id).slice(0, 4))
 
 const activeText = computed(() =>
   activeTotal.value
@@ -59,13 +71,13 @@ const activeText = computed(() =>
       <p v-if="!loading && !error" class="hero-note">{{ activeText }}</p>
     </div>
 
-    <!-- Живой лот: тот, что завершится раньше всех -->
+    <!-- Живой лот: случайный, при каждом открытии страницы новый -->
     <router-link v-if="spotlight" :to="'/lots/' + spotlight.id" class="spotlight">
       <div class="spotlight-image">
         <img :src="spotlight.image || spotlight.thumb" :alt="spotlight.title" />
       </div>
       <div class="spotlight-body">
-        <div class="spotlight-kicker">Завершится раньше всех</div>
+        <div class="spotlight-kicker">Случайный лот</div>
         <div class="spotlight-title">{{ spotlight.title }}</div>
         <div class="spotlight-row">
           <div>
