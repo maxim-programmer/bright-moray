@@ -102,7 +102,7 @@
 
 Запрос не требует сессии. Профиль содержит никнейм, название общежития, число аукционов с участием,
 созданных лотов, побед, рейтинг, состоявшихся сделок и подтверждённых жалоб. `complaints` учитывает только жалобы,
-рассмотренные администратором со статусом `resolved`; отклонённые и ожидающие рассмотрения не учитываются.
+принятые администратором (`accepted`, любой категории); отклонённые и ожидающие рассмотрения не учитываются.
 `activeLots` содержит только опубликованные лоты пользователя, которые ещё торгуются. Пароль, ID аккаунта, роль,
 статус/причина блокировки и причины модерации в профиле не возвращаются. Несуществующий пользователь — `404`.
 
@@ -171,8 +171,7 @@ durationSec, antiSnipeWindowSec, antiSnipeExtendSec, startsAt|null, hidden?, mod
 * `dormId` — общежитие продавца. `myMaxBid` = 0 для анонима или если ставок нет.
 * `contact = { role, username, userId, dialogId? }` — **только** продавцу и победителю завершённого лота со ставками
   (`role`: «Победитель» / «Продавец» — роль собеседника). Остальным поля нет. Контакты теперь внутри платформы:
-  `dialogId` — диалог с собеседником (создаётся автоматически при завершении аукциона); у лотов, завершённых до появления
-  чата, его нет — откройте диалог через `POST /chat/dialogs { userId }`.
+  `dialogId` — диалог с собеседником, если стороны уже переписывались; иначе откройте его через `POST /chat/dialogs { userId }`.
 
 | Метод | Путь | Описание |
 |---|---|---|
@@ -321,7 +320,7 @@ antiSnipeWindowSec?, antiSnipeExtendSec?`): автор присылает лот
 | `lot_updated` | `lotId, lot?, now` | автор отредактировал лот: перечитайте `GET /lots/{id}`; без `lot` — лот ушёл на модерацию (для остальных 404) |
 | `unsubscribed`, `pong` | `lotId` / `now` | ответы |
 | `chat_sent` | `dialogId, message, now, reqId?` | ответ на `chat_send`: сообщение записано |
-| `chat_message` | `dialogId, message, dialog?, unread?, now` | новое сообщение в диалоге: от собеседника, системное или моё с другой вкладки. `dialog` — диалог глазами получателя (чтобы показать новый диалог в списке), `unread` — всего непрочитанных |
+| `chat_message` | `dialogId, message, dialog?, unread?, now` | новое сообщение в диалоге: от собеседника или моё с другой вкладки. `dialog` — диалог глазами получателя (чтобы показать новый диалог в списке), `unread` — всего непрочитанных |
 | `chat_read_ok` | `dialogId, readId, dialogUnread, unread, reqId?` | ответ на `chat_read` |
 | `chat_read` | `dialogId, readId, dialogUnread, unread` | я прочитал диалог в другой вкладке |
 | `chat_peer_read` | `dialogId, userId, readId` | собеседник прочитал диалог до сообщения `readId` |
@@ -350,7 +349,7 @@ Dialog  = { id, peer: { id, username }, lastMessage: Message|null, unread, myRea
             blockedByMe, blockedMe, createdAt, updatedAt }
 Message = { id, dialogId, senderId|null, kind: "text"|"system", body, lotId?, createdAt }
 ```
-`senderId = null` и `kind = "system"` — системное сообщение (итог аукциона). «Прочитано»: моё сообщение прочитано
+`senderId = null` и `kind = "system"` — системное сообщение об итогах аукциона; новые не создаются, остались только в старых диалогах. «Прочитано»: моё сообщение прочитано
 собеседником, если его `id ≤ peerReadId`. `unread` — чужие (и системные) сообщения с `id > myReadId`.
 
 | Метод | Путь | Тело / ответ |
@@ -363,14 +362,14 @@ Message = { id, dialogId, senderId|null, kind: "text"|"system", body, lotId?, cr
 | GET | `/chat/dialogs/{id}/messages?before=&limit=` | `{ messages: [Message], hasMore, myReadId, peerReadId }` — от старых к новым; `before` — id сообщения, выше которого не брать (подгрузка вверх); `limit` по умолчанию 50, максимум 100 |
 | POST | `/chat/dialogs/{id}/messages` | `{ body }` → 201 `Message` (то же, что `chat_send`) |
 | POST | `/chat/dialogs/{id}/read` | `{ upTo? }` → `{ dialogId, readId, dialogUnread, unread }` |
-| POST | `/chat/dialogs/{id}/block` | → `Dialog` с `blockedByMe: true` — заблокировать собеседника |
-| DELETE | `/chat/dialogs/{id}/block` | → `Dialog` — разблокировать |
-| POST | `/chat/dialogs/{id}/report` | `{ reason }` (1–500 символов) → 201 `{ id, status: "open", attached }` — пожаловаться на диалог; к жалобе прикрепляются последние 30 сообщений (копией на момент подачи). Повторная нерассмотренная жалоба от того же человека — `409 already_reported`, пустой диалог — `409 empty_dialog`; не больше 10 жалоб в час |
+| POST | `/users/{id}/chat-block` | → `Dialog` с `blockedByMe: true` — запретить пользователю писать мне (можно и до первого сообщения) |
+| DELETE | `/users/{id}/chat-block` | → `Dialog` — разблокировать |
 
-**После аукциона** (по таймеру или принудительном завершении администратором), если у лота есть победитель, сервер
-в той же транзакции создаёт диалог «продавец ↔ победитель» (если у пары он уже есть — использует его) и кладёт в него
-системное сообщение с названием лота, победителем и итоговой ценой (`kind: "system"`, `senderId: null`, `lotId`).
-Обоим участникам приходит `chat_message`; блокировки и заморозка на системное сообщение не влияют. Без ставок диалог не создаётся.
+Пожаловаться на переписку можно в общей системе жалоб (категория `chat`, см. «Жалобы»).
+
+**После аукциона** диалог не создаётся сам: продавец и победитель получают уведомления, ведущие на страницу лота. Там кнопка
+«Написать» открывает диалог и подставляет в поле ввода шаблон первого сообщения. Шаблон — только черновик на клиенте: его
+можно изменить, стереть или отправить как обычное сообщение (`kind: "text"`).
 
 Диалог можно начать с любым незаблокированным пользователем независимо от общежития. Чужой или несуществующий
 диалог — `404 not_found`.
@@ -380,7 +379,7 @@ Message = { id, dialogId, senderId|null, kind: "text"|"system", body, lotId?, cr
 * не больше 15 сообщений за 30 секунд с пользователя (`429 rate_limited`); поиск — 60 запросов в минуту, новые диалоги — 30 в час;
 * заблокированный не пишет (`403 account_blocked`), замороженный — тоже (`403 account_frozen`, и новых диалогов не начинает; читать может);
 * заблокировать собеседника можно в любой момент: пока блокировка включена, писать в диалог нельзя ни ему (`403 blocked_by_peer`),
-  ни самому блокирующему (`403 you_blocked_peer`); системные сообщения при этом приходят;
+  ни самому блокирующему (`403 you_blocked_peer`);
 * писать забаненному нельзя (`403 recipient_unavailable`).
 
 Событие `chat_message` приходит обоим участникам на все их открытые вкладки, кроме вкладки-отправителя (она получает
@@ -397,7 +396,7 @@ Notification = { id, type, title, body, lotId?, dialogId?, complaintId?, count, 
 |---|---|
 | `outbid` | прежнему лидеру: его ставку перебили |
 | `auction_extended` | остальным участникам: поздняя ставка продлила аукцион (антиснайп) |
-| `auction_won` / `lot_sold` | победителю / продавцу по итогам аукциона (`dialogId` — их диалог) |
+| `auction_won` / `lot_sold` | победителю / продавцу по итогам аукциона (`lotId`) |
 | `lot_unsold` | продавцу: аукцион завершён без ставок |
 | `lot_approved` / `lot_rejected` | автору по итогам модерации; в отклонении — причина |
 | `deal_confirmed` | стороне сделки: вторая сторона подтвердила сделку / сделка не состоялась |
@@ -424,30 +423,36 @@ Notification = { id, type, title, body, lotId?, dialogId?, complaintId?, count, 
 `dialogId` → диалог в чате, рейтинг и заморозка → профиль.
 
 ## Жалобы (нужна сессия)
-Пожаловаться можно **после окончания торгов** (завершён или отменён) и только участнику на участника: продавец и те, кто
-делал ставки. По одному лоту — одна жалоба от одного автора (даже отклонённая: повторно нельзя), не больше 10 жалоб в сутки.
+Все жалобы подаются на пользователя и лежат в одной системе; категория определяет причины, поля и доказательства.
+На себя пожаловаться нельзя, всего — не больше 10 жалоб в сутки. На фронтенде единственная форма — в публичном профиле
+(`/users/{id}`, ссылка с выбранным лотом — `/users/{id}?complaint=auction&lot={lotId}`).
 
-| `type` | Подпись | На кого |
+| `category` | `type` | Условия |
 |---|---|---|
-| `no_contact` | Не вышел на связь | только продавец ↔ победитель завершённого аукциона |
-| `suspicious_bids` | Подозрительные ставки | на того, кто делал ставки |
-| `prohibited_item` | Запрещённый товар | на продавца |
-| `other` | Прочее | на любого участника |
+| `chat` — Общение в чате | `insult`, `spam`, `fraud`, `other` | с пользователем есть переписка (`409 empty_dialog`); последние 30 сообщений прикладываются всегда |
+| `auction` — Аукцион | `no_contact`, `suspicious_bids`, `prohibited_item`, `other` | нужен `lotId`; торги закончились, обе стороны — их участники (продавец или делали ставки); одна жалоба на лот, даже отклонённая |
+| `profile` — Профиль | `bad_username`, `impersonation`, `other` | сохраняется никнейм на момент жалобы |
+| `other` — Прочее | `other` | — |
+
+У аукциона `no_contact` — только продавец ↔ победитель, `suspicious_bids` — на того, кто делал ставки, `prohibited_item` — на
+продавца. В категориях, кроме `auction`, на одного пользователя может быть одна нерассмотренная жалоба (`409 already_open`).
 
 | Метод | Путь | Тело / ответ |
 |---|---|---|
-| GET | `/complaints/types` | `[{ type, label }]` (без сессии) |
-| POST | `/complaints` | `{ lotId, targetId, type, description, images?: [url], attachChat? }` → `201 Complaint`. `description` — 10…2000 символов; `images` — до 5 скриншотов, загруженных через `POST /uploads`; `attachChat` — приложить копию последних 30 сообщений переписки с этим пользователем. Ошибки: `409 lot_not_finished`, `403 not_participant`, `409 already_complained`, `429 rate_limited`, `400 validation` (тип не подходит к паре, себя и т. п.) |
+| GET | `/complaints/categories` | `[{ id, label, types: [{ type, label }] }]` (без сессии) |
+| GET | `/users/{id}/complaint-options` | `{ hasChat, lots: [{ id, title, types }], open: [category], chatBlocked }` — что доступно в жалобе на этого пользователя: есть ли переписка, общие завершённые торги без моей жалобы с допустимыми причинами, категории с нерассмотренной жалобой; `chatBlocked` — я запретил ему писать мне |
+| POST | `/complaints` | `{ category, targetId, type, description, lotId?, images?: [url], attachChat? }` → `201 Complaint`. `description` — 10…2000 символов; `images` — до 5 скриншотов, загруженных через `POST /uploads`; `lotId` и `attachChat` (приложить последние 30 сообщений переписки) — только для `auction`. Ошибки: `400 validation` (причина не из категории или не подходит к паре, жалоба на себя), `404 not_found`, `409 lot_not_finished`, `403 not_participant`, `409 already_complained`, `409 already_open`, `409 empty_dialog`, `429 rate_limited` |
 | GET | `/complaints?page=` | `{ complaints: [Complaint], total, page, pageSize, totalPages }` — поданные мной и на меня, свежие сверху |
-| GET | `/complaints/{id}` | `Complaint`. Автор видит всё; тот, на кого жаловались, — без описания и доказательств (`mine: false`); остальным — `404` |
+| GET | `/complaints/{id}` | `Complaint`. Автор видит всё; тот, на кого жаловались, — без описания и доказательств (`mine: false`), а в категориях, кроме `auction`, и без автора (`author.id = 0`); остальным — `404` |
 
 ```
-Complaint = { id, lotId, lotTitle, type, typeLabel, status: open|accepted|rejected, author: { id, username },
-              target: { id, username }, description?, images?: [{ url, thumb }], messages?: [ComplaintMessage],
-              messagesCount, createdAt, resolvedAt?, resolvedBy?, resolution?, ratingDelta?, sanction?: freeze|block,
-              sanctionUntil?, mine }
-ComplaintMessage = { id, senderId (null — системное), kind, body, createdAt }
+Complaint = { id, category, type, typeLabel, title, lotId?, lotTitle?, dialogId?, status: open|accepted|rejected,
+              author: { id, username }, target: { id, username }, targetWas?, description?, images?: [{ url, thumb }],
+              messages?: [ComplaintMessage], messagesCount, createdAt, resolvedAt?, resolvedBy?, resolution?, ratingDelta?,
+              sanction?: freeze|block, sanctionUntil?, mine }
+ComplaintMessage = { id, senderId (null — системное), kind, body, lotId?, createdAt }
 ```
+`title` — категория и причина одной строкой («Аукцион: не вышел на связь»), `targetWas` — никнейм на момент жалобы, если его сменили.
 В ответе `GET /lots/{id}` у завершённого или отменённого лота есть `myComplaintId`, если я уже жаловался по нему.
 Пока по лоту есть нерассмотренная жалоба, сделка не засчитывается автоматически.
 
@@ -492,11 +497,13 @@ ComplaintMessage = { id, senderId (null — системное), kind, body, cre
 `AdminUser = { id, username, dormId, createdAt, role, rating, frozen, frozenAuto, blocked, blockedAt, blockedReason?, blockedBy?,
 frozenAt, frozenUntil?, frozenReason?, frozenBy?, lotsCount, bidsCount, lastActivity }`.
 
-### Жалобы на участников торгов
+### Жалобы
 | Метод | Путь | Описание |
 |---|---|---|
-| GET | `/admin/complaints` | Query: `status` (`open`/`accepted`/`rejected`), `type`, `userId` (поданные пользователем и на него), `lotId` → `{ complaints: [Complaint], … }`; открытые — по очереди (старые сверху), остальные — свежие сверху |
-| GET | `/admin/complaints/{id}` | `Complaint` со всеми доказательствами (описание, скриншоты, копия переписки) |
+| GET | `/admin/complaints` | Query: `status` (`open`/`accepted`/`rejected`), `category`, `type`, `userId` (поданные пользователем и на него), `lotId` → `{ complaints: [Complaint], … }`; открытые — по очереди (старые сверху), остальные — свежие сверху |
+| GET | `/admin/complaints/{id}` | `Complaint` с описанием, скриншотами и копией переписки; у категории `chat` вместо переписки только `messagesCount` |
+| GET | `/admin/complaints/{id}/evidence` | `{ messages: [ComplaintMessage], hasMore: false }` — сообщения, приложенные к жалобе категории `chat` (копии на момент подачи). **Пишется в журнал** |
+| GET | `/admin/complaints/{id}/messages?before=&limit=` | `{ messages, hasMore }` — вся переписка **до момента подачи** жалобы категории `chat`, страницами от новых к старым (`before` — id сообщения). Только пока жалоба не рассмотрена (иначе `409 complaint_closed`). **Каждая страница пишется в журнал** |
 | POST | `/admin/complaints/{id}/resolve` | `{ decision: "accept"\|"reject", comment, penalty?, sanction?: ""\|"freeze"\|"block", freezeDays? \| freezeUntil? }` → `Complaint`. `comment` обязателен — его видят обе стороны. Повторно — `409 already_resolved` |
 
 Последствия принятой жалобы применяются **автоматически, в той же транзакции**:
@@ -507,25 +514,13 @@ frozenAt, frozenUntil?, frozenReason?, frozenBy?, lotsCount, bidsCount, lastActi
   (например, только что автоматически), назначается срок; `"block"` — блокировка с отзывом сессий и закрытием WebSocket.
 
 Обе стороны получают уведомление `complaint_result` с решением и комментарием. В журнале — `complaint.created` и
-`complaint.resolved` (тип, решение, списание, санкция), в истории рейтинга — запись со ссылкой на жалобу.
+`complaint.resolved` (категория, причина, решение, списание, санкция), в истории рейтинга — запись со ссылкой на жалобу.
 Подтверждённые жалобы считаются в `complaints` статистики пользователя.
 
-### Жалобы на чат
-Администратор читает чужую переписку **только при наличии жалобы**: других путей к диалогам пользователей нет. Каждое чтение
-записывается в журнал событий (тип `chat.admin_read`: кто из администраторов, чьи жалоба и диалог, сколько сообщений) в той же
-транзакции, что и выборка: нет записи в журнале — нет и данных. Список и карточка жалобы (без текста переписки) не журналируются.
-
-| Метод | Путь | Описание |
-|---|---|---|
-| GET | `/admin/chat/reports` | Query: `status` (`open`/`resolved`/`dismissed`), `userId` (жалобы на этого пользователя) → `{ reports: [ChatReport], … }`, нерассмотренные сверху |
-| GET | `/admin/chat/reports/{id}` | `{ report: ChatReport }` — без текста переписки |
-| GET | `/admin/chat/reports/{id}/evidence` | `{ report, messages: [Message], hasMore: false }` — сообщения, прикреплённые к жалобе (копии на момент подачи), от старых к новым. Доступно для любой жалобы. **Пишется в журнал** |
-| GET | `/admin/chat/reports/{id}/messages?before=&limit=` | `{ report, messages, hasMore }` — вся переписка диалога **до момента подачи жалобы** (позже написанное недоступно), страницами от новых к старым (`before` — id сообщения). Только для нерассмотренной жалобы (иначе `409 report_closed`). **Каждая страница пишется в журнал** |
-| POST | `/admin/chat/reports/{id}/resolve` | `{ status: "resolved"\|"dismissed", resolution? }` → `{ report }`; `resolved` — нарушение подтверждено, `dismissed` — отклонена. Повторно — `409 already_resolved`. Меры к пользователю — отдельно: `/admin/users/{id}/freeze`, `/block` |
-
-`ChatReport = { id, dialogId, status, reason, reporter: { id, username }, reported: { id, username },
-attached, createdAt, resolvedAt, resolvedBy?, resolution? }`. Чтение переписки не меняет «прочитано» у участников. В журнале (`/admin/events`)
-появляются типы `chat.report_created`, `chat.report_resolved`, `chat.admin_read`, а также `user.frozen` и `user.unfrozen`.
+**Чтение переписки.** Администратор читает чужую переписку только по жалобе на общение: других путей к диалогам нет. Каждое
+чтение записывается в журнал (`chat.admin_read`: кто из администраторов, чьи жалоба и диалог, сколько сообщений) в той же
+транзакции, что и выборка: нет записи в журнале — нет и данных. Список и карточка жалобы не журналируются. «Прочитано» у
+участников от этого не меняется.
 
 ### Модерация лотов
 | Метод | Путь | Описание |
@@ -628,7 +623,6 @@ ratingComplaintPenalty, ratingFreezeBelow }`. Модерация новых ло
   последнего показанного сообщения. «Прочитано» у своих сообщений: `message.id ≤ dialog.peerReadId`, обновляется событием `chat_peer_read`.
 * Показывать ошибки по `code`: `rate_limited`, `account_frozen`, `account_blocked`, `you_blocked_peer`, `blocked_by_peer`,
   `recipient_unavailable`, `validation` (поле `message` готово к показу). При `blockedByMe`/`blockedMe` отключать поле ввода.
-* Системные сообщения (`kind: "system"`, `senderId: null`) рисовать отдельно; `lotId` — ссылка на лот.
-* Кнопка «Пожаловаться» в диалоге → `POST /chat/dialogs/{id}/report { reason }`; кнопка «Заблокировать» → `POST /chat/dialogs/{id}/block`.
-* Админ-панель: раздел жалоб (`/admin/chat/reports`, чтение переписки пишется в журнал), кнопки «Заморозить / Разморозить» в карточке
+* «Пожаловаться» и «Заблокировать в чате» — в публичном профиле пользователя, в самом чате остаётся только снятие блокировки.
+* Админ-панель: раздел жалоб (`/admin/complaints`, чтение переписки пишется в журнал), кнопки «Заморозить / Разморозить» в карточке
   пользователя (`AdminUser.frozen`), новые типы событий журнала приходят с подписями из `/admin/events/types`.
