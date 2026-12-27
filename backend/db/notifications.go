@@ -30,15 +30,13 @@ type NewNotification struct {
 	GroupKey    string // "" — без группировки
 }
 
-// Outcome — то, что нужно разослать после успешного коммита: системные сообщения чата и уведомления.
+// Outcome — то, что нужно разослать после успешного коммита.
 type Outcome struct {
-	Chats []ChatSent
 	Notes []model.Notification
 }
 
 // Merge добавляет к o содержимое other.
 func (o *Outcome) Merge(other Outcome) {
-	o.Chats = append(o.Chats, other.Chats...)
 	o.Notes = append(o.Notes, other.Notes...)
 }
 
@@ -48,14 +46,8 @@ func (o *Outcome) addNote(n *model.Notification) {
 	}
 }
 
-func (o *Outcome) addChat(c *ChatSent) {
-	if c != nil {
-		o.Chats = append(o.Chats, *c)
-	}
-}
-
 // Empty: рассылать нечего.
-func (o Outcome) Empty() bool { return len(o.Chats) == 0 && len(o.Notes) == 0 }
+func (o Outcome) Empty() bool { return len(o.Notes) == 0 }
 
 const noteCols = `id, user_id, type, title, body, lot_id, dialog_id, complaint_id, count, created_at, updated_at, read_at IS NOT NULL`
 

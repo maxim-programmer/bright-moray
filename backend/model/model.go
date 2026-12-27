@@ -60,7 +60,7 @@ type Contact struct {
 	Role     string     `json:"role"` // «Победитель» или «Продавец»
 	Username string     `json:"username"`
 	UserID   int64      `json:"userId"`             // с ним можно открыть диалог: POST /api/chat/dialogs { userId }
-	DialogID *int64     `json:"dialogId,omitempty"` // диалог уже есть (создаётся автоматически после аукциона)
+	DialogID *int64     `json:"dialogId,omitempty"` // диалог уже есть
 	Deal     *DealState `json:"deal,omitempty"`     // сделка по лоту глазами смотрящего
 }
 

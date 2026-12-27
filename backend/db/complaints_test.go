@@ -43,7 +43,7 @@ func TestComplaintFlow(t *testing.T) {
 	c, err := q.CreateComplaint(ctx, seller.ID, NewComplaint{
 		Category: model.CategoryAuction, LotID: lot, TargetID: winner.ID, Type: model.ComplaintNoContact, Description: desc, AttachChat: true,
 	})
-	if err != nil || c.Status != model.ComplaintOpen || len(c.Messages) < 2 { // системное об итогах + вопрос продавца
+	if err != nil || c.Status != model.ComplaintOpen || len(c.Messages) != 1 {
 		t.Fatalf("жалоба: %+v, %v", c, err)
 	}
 	if _, err := q.CreateComplaint(ctx, seller.ID, NewComplaint{Category: model.CategoryAuction, LotID: lot, TargetID: loser.ID, Type: model.ComplaintOther, Description: desc}); apiCode(err) != "already_complained" {

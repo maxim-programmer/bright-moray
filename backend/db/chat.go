@@ -5,7 +5,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 )
@@ -15,8 +14,8 @@ import (
 // Один диалог на пару пользователей (chat_dialogs.user_lo < user_hi). У каждого участника своя
 // строка chat_participants: до какого сообщения он прочитал и заблокировал ли он собеседника.
 // Сообщение, отправленное пользователем, — единственный путь через SendChatMessage: там
-// проверяются бан, заморозка и блокировки. Системные сообщения (sender_id = NULL) создаются
-// внутри транзакций аукциона через insertChatMessage.
+// проверяются бан, заморозка и блокировки. Системные сообщения (sender_id = NULL) об итогах аукциона
+// больше не создаются, но остаются в старых диалогах.
 
 // chatDB — то, что нужно запросам чата и от *sql.DB, и от *sql.Tx.
 type chatDB interface {
@@ -514,32 +513,4 @@ func (q *Queries) SetChatBlocked(ctx context.Context, uid, dialogID int64, block
 	err = q.db.QueryRowContext(ctx,
 		`SELECT user_id FROM chat_participants WHERE dialog_id = $1 AND user_id <> $2`, dialogID, uid).Scan(&peer)
 	return peer, mapErr(err)
-}
-
-/* ---------- диалог по итогам аукциона ---------- */
-
-// createAuctionChat открывает диалог продавца и победителя (если его ещё нет) и кладёт в него системное
-// сообщение об итогах аукциона. Вызывается внутри транзакции завершения аукциона: либо аукцион завершён
-// и диалог создан, либо ничего. Если у пары уже есть диалог, сообщение добавляется в него.
-// Блокировки и бан на системное сообщение не влияют: итог аукциона нужен обеим сторонам.
-func createAuctionChat(ctx context.Context, ex chatDB, lotID, author, winner int64, title string, price int) (*ChatSent, error) {
-	if author == winner { // сам с собой не переписываются (ставки на свой лот запрещены, это страховка от испорченных данных)
-		return nil, nil
-	}
-	var winnerName string
-	if err := ex.QueryRowContext(ctx, `SELECT username FROM users WHERE id = $1`, winner).Scan(&winnerName); err != nil {
-		return nil, mapErr(err)
-	}
-	dialogID, err := ensureDialog(ctx, ex, author, winner)
-	if err != nil {
-		return nil, err
-	}
-	body := fmt.Sprintf("Аукцион «%s» завершён. Победитель — %s, итоговая цена — %s. Договоритесь здесь о передаче лота.",
-		title, winnerName, formatRub(price))
-	msg, err := insertChatMessage(ctx, ex, dialogID, 0, model.ChatKindSystem, body, lotID)
-	if err != nil {
-		return nil, err
-	}
-	lo, hi := orderedPair(author, winner)
-	return &ChatSent{Message: msg, Users: [2]int64{lo, hi}}, nil
 }

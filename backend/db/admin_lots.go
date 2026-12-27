@@ -717,8 +717,8 @@ func (q *Queries) ActivateDueLots(ctx context.Context) ([]Activated, error) {
 	return out, tx.Commit()
 }
 
-// afterFinish — всё, что сопровождает завершение аукциона в той же транзакции: диалог продавца
-// с победителем и системное сообщение об итогах (если победитель есть) и уведомления обеим сторонам.
+// afterFinish — всё, что сопровождает завершение аукциона в той же транзакции: сделка (если есть
+// победитель) и уведомления сторонам. Диалог сам не создаётся: первое сообщение пишет одна из сторон.
 // winner = 0 — ставок не было.
 func afterFinish(ctx context.Context, tx *sql.Tx, lotID, author, winner int64, title string, price int) (Outcome, error) {
 	var out Outcome
@@ -727,22 +727,13 @@ func afterFinish(ctx context.Context, tx *sql.Tx, lotID, author, winner int64, t
 		if err := createDeal(ctx, tx, lotID, author, winner, price); err != nil {
 			return out, err
 		}
-		chat, err := createAuctionChat(ctx, tx, lotID, author, winner, title, price)
-		if err != nil {
-			return out, err
-		}
-		out.addChat(chat)
-		var dialog int64
-		if chat != nil {
-			dialog = chat.Message.DialogID
-		}
 		notes = append(notes,
 			NewNotification{UserID: winner, Type: model.NoteWon, Title: "Вы победили в аукционе",
-				Body:  fmt.Sprintf("«%s» — итоговая цена %s. Договоритесь с продавцом в чате.", title, formatRub(price)),
-				LotID: lotID, DialogID: dialog},
+				Body:  fmt.Sprintf("«%s» — итоговая цена %s. Напишите продавцу со страницы лота.", title, formatRub(price)),
+				LotID: lotID},
 			NewNotification{UserID: author, Type: model.NoteLotSold, Title: "Ваш лот продан",
-				Body:  fmt.Sprintf("«%s» — итоговая цена %s. Договоритесь с победителем в чате.", title, formatRub(price)),
-				LotID: lotID, DialogID: dialog})
+				Body:  fmt.Sprintf("«%s» — итоговая цена %s. Напишите победителю со страницы лота.", title, formatRub(price)),
+				LotID: lotID})
 	} else {
 		notes = append(notes, NewNotification{UserID: author, Type: model.NoteLotUnsold, Title: "Лот завершён без ставок",
 			Body: fmt.Sprintf("«%s»: на лот никто не сделал ставку.", title), LotID: lotID})
@@ -759,8 +750,7 @@ func afterFinish(ctx context.Context, tx *sql.Tx, lotID, author, winner int64, t
 
 // MarkFinished фиксирует завершение аукциона, у которого вышел срок: статус становится
 // finished, в журнал пишется победитель и итоговая цена, а если победитель есть — в той же
-// транзакции создаётся диалог продавца с победителем и системное сообщение об итогах.
-// Возвращает то, что нужно разослать по WebSocket: сообщение чата и уведомления сторонам
+// транзакции создаётся сделка. Возвращает уведомления сторонам, которые нужно разослать по WebSocket
 // (пусто — рассылать нечего). Повторный вызов ничего не меняет.
 func (q *Queries) MarkFinished(ctx context.Context, lotID int64) (Outcome, error) {
 	var out Outcome

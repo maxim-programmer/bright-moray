@@ -276,7 +276,7 @@ func (q *Queries) getLotRaw(ctx context.Context, viewer, id int64) (model.Lot, e
 			if err == nil {
 				lo, hi := orderedPair(viewer, otherID)
 				var dialog int64
-				// диалога может не быть: лот завершился до появления чата или итог ещё не зафиксирован
+				// диалога может не быть: стороны ещё не писали друг другу
 				if e := q.db.QueryRowContext(ctx, `SELECT id FROM chat_dialogs WHERE user_lo = $1 AND user_hi = $2`, lo, hi).Scan(&dialog); e == nil {
 					c.DialogID = &dialog
 				}

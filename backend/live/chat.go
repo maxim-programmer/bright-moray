@@ -167,14 +167,6 @@ func (h *Hub) ChatSend(ctx context.Context, uid, dialogID int64, body string, or
 	return sent.Message, nil
 }
 
-// ChatNotify рассылает уже записанное сообщение (системное — об итогах аукциона).
-func (h *Hub) ChatNotify(ctx context.Context, sent db.ChatSent) {
-	mu := h.chatLock(sent.Message.DialogID)
-	mu.Lock()
-	defer mu.Unlock()
-	h.pushChatMessage(ctx, sent, nil)
-}
-
 // pushChatMessage шлёт событие chat_message каждому из двух участников, у которого есть открытые
 // соединения (для остальных БД не читаем). Вызывается под мьютексом диалога, уже после записи.
 func (h *Hub) pushChatMessage(ctx context.Context, sent db.ChatSent, skip *client) {

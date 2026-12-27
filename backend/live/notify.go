@@ -58,10 +58,7 @@ func (h *Hub) NotificationsRead(uid, id, lotID int64, unread int) {
 	h.deliver(h.userTargets(uid, nil), notificationsReadEvent{Type: "notifications_read", ID: id, Lot: lotID, Unread: unread})
 }
 
-// Dispatch рассылает всё, что накопила операция слоя данных: системные сообщения чата и уведомления.
+// Dispatch рассылает всё, что накопила операция слоя данных.
 func (h *Hub) Dispatch(ctx context.Context, out db.Outcome) {
-	for _, c := range out.Chats {
-		h.ChatNotify(ctx, c)
-	}
 	h.Notify(ctx, out.Notes...)
 }
