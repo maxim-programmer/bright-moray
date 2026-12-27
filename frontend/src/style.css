@@ -936,6 +936,18 @@ textarea {
   font-weight: 500;
 }
 
+.dorm-title {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* список — в рамке, как остальные поля фильтра: заголовок над ним не спутать со строкой */
+.dorm-filter .option-list {
+  padding: 4px;
+  border: 1px solid var(--soft);
+  border-radius: 10px;
+}
+
 .dorm-search {
   min-height: 36px;
   padding: 6px 10px;

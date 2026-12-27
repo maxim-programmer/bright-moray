@@ -36,7 +36,7 @@ function pick(id) {
 
 <template>
   <div class="field dorm-filter">
-    <span>Общежитие</span>
+    <span class="dorm-title">Общежитие</span>
     <input
       v-if="dorms.length >= SEARCH_FROM"
       v-model="query"
