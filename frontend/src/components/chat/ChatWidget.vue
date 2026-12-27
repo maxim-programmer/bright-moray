@@ -115,8 +115,8 @@ onUnmounted(() => clearTimeout(searchTimer))
           </div>
           <div v-if="!chat.dialogsLoaded && chat.dialogsLoading" class="chat-empty muted">Загрузка…</div>
           <div v-else-if="chat.dialogsLoaded && !chat.dialogs.length" class="chat-empty muted">
-            Диалогов пока нет. Найдите пользователя во вкладке «Найти пользователя» — или дождитесь итогов аукциона:
-            диалог с продавцом или победителем появится здесь сам.
+            Диалогов пока нет. Найдите собеседника во вкладке «Найти пользователя». После аукциона продавцу
+            или победителю можно написать со страницы лота.
           </div>
           <button
             v-for="d in chat.dialogs"

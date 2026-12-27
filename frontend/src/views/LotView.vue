@@ -501,8 +501,8 @@ async function openRandom() {
             {{ lot.contact.role }}:
             <b><router-link :to="'/users/' + lot.contact.userId" class="link">{{ lot.contact.username }}</router-link></b>
             <div class="contact-actions">
-              <button class="button small" type="button" @click="openContact(lot.contact)">Написать</button>
-              <span class="muted small">Договоритесь о встрече в чате на сайте</span>
+              <button class="button small" type="button" @click="openContact(lot)">Написать</button>
+              <span class="muted small">Откроется чат с готовым текстом, его можно изменить</span>
             </div>
             <DealBox
               v-if="lot.contact.deal"

@@ -148,6 +148,32 @@ watch(
   }
 )
 
+// Шаблон сообщения после аукциона: подставляем, если пользователь ещё ничего не набрал
+watch(
+  () => chat.draft,
+  async (draft) => {
+    if (!draft) return
+    chat.draft = ''
+    if (text.value.trim()) return
+    text.value = draft
+    await nextTick()
+    input.value?.focus()
+  },
+  { immediate: true }
+)
+
+// Поле ввода растёт вместе с текстом (предел — max-height в стилях)
+watch(
+  text,
+  () => {
+    const el = input.value
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = el.scrollHeight + 2 + 'px' // 2 — рамка
+  },
+  { flush: 'post' }
+)
+
 onMounted(() => {
   scrollToBottom()
   input.value?.focus()

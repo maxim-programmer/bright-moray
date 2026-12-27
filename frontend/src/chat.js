@@ -1,13 +1,13 @@
 // Внутренний чат: состояние окна чата, диалоги, переписка и счётчик непрочитанных.
 // Протокол — docs/API.md, раздел «Внутренний чат». Сообщения идут по общему сокету (realtime.js),
-// всё остальное (список, история, поиск, блокировка, жалоба) — по REST. Пока сокета нет,
+// всё остальное (список, история, поиск, блокировка) — по REST. Пока сокета нет,
 // сообщение отправляется по REST; после переподключения данные перечитываются.
 
 import { reactive, watch } from 'vue'
 import { api, ApiError } from './api'
-import { state, handleApiError } from './store'
+import { state, handleApiError, formatMoney } from './store'
 import { setChatEnabled, onChatEvent, chatRequest, chatSocketReady } from './realtime'
-import { mergeMessages, mergeLatestPage, upsertDialog, withMessage, chatErrorText, normalizeBody, validateBody } from './chatUtil'
+import { mergeMessages, mergeLatestPage, upsertDialog, withMessage, chatErrorText, normalizeBody, validateBody, auctionDraft } from './chatUtil'
 
 const PAGE = 50 // сообщений на страницу истории
 
@@ -29,6 +29,7 @@ export const chat = reactive({
   messagesError: '',
   outbox: [], // отправляемые сейчас: { localId, body }
   sendError: '',
+  draft: '', // текст, который нужно подставить в поле ввода
   opening: false, // открываем диалог (POST /chat/dialogs)
   openError: ''
 })
@@ -211,9 +212,16 @@ export async function openDialog(target) {
   await loadMessages(seq)
 }
 
-// Открыть диалог с собеседником по лоту (contact = { userId, dialogId? } из GET /lots/{id})
-export function openContact(contact) {
-  return openDialog(contact.dialogId ? { dialogId: contact.dialogId } : { userId: contact.userId })
+// Открыть диалог с собеседником по завершённому лоту (lot.contact = { userId, role, dialogId? }) и подставить
+// в поле ввода шаблон первого сообщения. Это только черновик: его можно изменить, стереть или отправить.
+// Если после торгов я этому человеку уже писал, шаблон не нужен.
+export async function openContact(lot) {
+  const { contact } = lot
+  await openDialog(contact.dialogId ? { dialogId: contact.dialogId } : { userId: contact.userId })
+  if (chat.active?.peer.id !== contact.userId || chat.messagesError) return // открыли другой диалог или не загрузилось
+  const me = state.user?.id
+  if (chat.messages.some((m) => m.senderId === me && m.createdAt >= lot.endsAt)) return
+  chat.draft = auctionDraft(contact.role, lot.title, formatMoney(lot.currentPrice))
 }
 
 async function loadMessages(seq) {

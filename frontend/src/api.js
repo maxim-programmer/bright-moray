@@ -220,7 +220,7 @@ export const api = {
   notificationSettings: () => request('GET', '/api/notifications/settings'), // { types, disabled }
   saveNotificationSettings: (disabled) => request('PUT', '/api/notifications/settings', { disabled }), // { types, disabled }
 
-  // жалобы на участников торгов (после окончания аукциона, одна на лот от одного автора)
+  // жалобы на пользователей: подаются из публичного профиля
   // { hasChat, lots: [{ id, title, types }], open: [category], chatBlocked } — что доступно в жалобе на пользователя
   complaintOptions: (userId) => request('GET', `/api/users/${userId}/complaint-options`),
   // { category, targetId, type, description, lotId?, images?: [url], attachChat? } → Complaint

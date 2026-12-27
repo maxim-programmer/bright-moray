@@ -14,6 +14,7 @@ import {
   chatErrorText,
   previewText,
   badgeText,
+  auctionDraft,
   MAX_MESSAGE_LENGTH
 } from './chatUtil.js'
 
@@ -104,4 +105,10 @@ test('previewText и badgeText', () => {
   assert.equal(badgeText(0), '')
   assert.equal(badgeText(5), '5')
   assert.equal(badgeText(150), '99+')
+})
+
+test('auctionDraft: свой текст для продавца и победителя, с самым длинным названием помещается в сообщение', () => {
+  assert.match(auctionDraft('Победитель', 'Лампа', '500 ₽'), /Вы победили в аукционе «Лампа», итоговая цена 500 ₽/)
+  assert.match(auctionDraft('Продавец', 'Лампа', '500 ₽'), /Я победитель аукциона «Лампа»/)
+  assert.equal(validateBody(auctionDraft('Продавец', 'а'.repeat(255), '1 000 000 000 ₽')), '')
 })

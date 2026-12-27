@@ -359,9 +359,8 @@
 .chat-system {
   align-self: center;
   max-width: 92%;
-  padding: 10px 14px;
-  border-radius: 10px;
-  background: var(--good-bg);
+  padding: 4px 14px;
+  color: var(--muted);
   font-size: 13px;
   text-align: center;
   display: flex;
@@ -412,7 +411,6 @@
   resize: none;
   padding: 10px 12px;
   font-size: 14px;
-  field-sizing: content; /* растёт вместе с текстом там, где поддерживается */
 }
 
 .chat-compose .button {
