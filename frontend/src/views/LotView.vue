@@ -502,7 +502,7 @@ async function openRandom() {
           <!-- Контакты сервер присылает только продавцу и победителю; связь — во внутреннем чате -->
           <div v-if="lot.contact" class="contact-box">
             {{ lot.contact.role }}:
-            <b><router-link :to="'/users/' + lot.contact.userId" class="link">{{ lot.contact.name }}</router-link></b>
+            <b><router-link :to="'/users/' + lot.contact.userId" class="link">{{ lot.contact.username }}</router-link></b>
             <div class="contact-actions">
               <button class="button small" type="button" @click="openContact(lot.contact)">Написать</button>
               <span class="muted small">Договоритесь о встрече в чате на сайте</span>

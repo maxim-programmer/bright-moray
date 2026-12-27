@@ -92,13 +92,11 @@ onMounted(load)
         <dt>Продавец</dt>
         <dd v-if="detail.author">
           <router-link :to="'/admin/users/' + detail.author.id" class="admin-link">{{ detail.author.username }}</router-link>
-          · {{ detail.author.name }}
         </dd>
         <dd v-else>—</dd>
         <dt>{{ cancelled ? 'Лидировал до отмены' : detail.closed ? 'Победитель' : 'Лидирует' }}</dt>
         <dd v-if="detail.winner">
           <router-link :to="'/admin/users/' + detail.winner.id" class="admin-link">{{ detail.winner.username }}</router-link>
-          · {{ detail.winner.name }}
         </dd>
         <dd v-else>ставок нет</dd>
         <dt>{{ cancelled ? 'Цена на момент отмены' : detail.closed ? 'Итоговая стоимость' : 'Текущая цена' }}</dt>

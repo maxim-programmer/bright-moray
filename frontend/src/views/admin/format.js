@@ -146,7 +146,7 @@ export function eventDetails(e, names = plainNames) {
   const add = (...items) => lines.push(...items)
   switch (e.type) {
     case 'user.registered':
-      add(d.username ? `Никнейм ${d.username}` : '', d.name ? `Имя: ${d.name}` : '')
+      add(d.username ? `Никнейм ${d.username}` : '')
       break
     case 'user.login':
       add(d.ip ? `IP ${d.ip}` : '')
@@ -302,7 +302,7 @@ export function eventDetails(e, names = plainNames) {
       add(d.name ? quote(d.name) : '')
       break
     case 'admin.cli_created':
-      add(d.username ? `Никнейм ${d.username}` : '', d.name ? `Имя: ${d.name}` : '')
+      add(d.username ? `Никнейм ${d.username}` : '')
       break
     case 'admin.cli_promoted':
       add(d.username ? `Никнейм ${d.username}` : '', d.unblocked ? 'Блокировка снята' : '')

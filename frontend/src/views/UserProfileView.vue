@@ -19,7 +19,6 @@ let alive = true
 
 const userId = computed(() => Number(route.params.id))
 const isMe = computed(() => !!state.user && state.user.id === userId.value)
-const displayName = computed(() => (profile.value ? profile.value.name || profile.value.username : ''))
 
 async function load() {
   loading.value = true
@@ -61,11 +60,10 @@ onUnmounted(() => (alive = false))
 
   <div v-else-if="profile" class="profile">
     <section class="profile-card">
-      <div class="avatar" aria-hidden="true">{{ displayName[0] }}</div>
+      <div class="avatar" aria-hidden="true">{{ profile.username[0] }}</div>
       <div class="profile-info">
-        <h1>{{ displayName }}</h1>
+        <h1>{{ profile.username }}</h1>
         <div class="profile-meta">
-          <span>@{{ profile.username }}</span>
           <span>{{ profile.dorm || 'Общежитие не указано' }}</span>
         </div>
       </div>

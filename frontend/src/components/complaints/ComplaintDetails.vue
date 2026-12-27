@@ -40,9 +40,9 @@ function side(m) {
       <dd><router-link :to="lotLink" class="link">{{ c.lotTitle }}</router-link></dd>
       <dt>Причина</dt><dd>{{ c.typeLabel }}</dd>
       <dt>Подал</dt>
-      <dd><router-link :to="userLink(c.author.id)" class="link">{{ c.author.username }}</router-link> · {{ c.author.name }}</dd>
+      <dd><router-link :to="userLink(c.author.id)" class="link">{{ c.author.username }}</router-link></dd>
       <dt>На кого</dt>
-      <dd><router-link :to="userLink(c.target.id)" class="link">{{ c.target.username }}</router-link> · {{ c.target.name }}</dd>
+      <dd><router-link :to="userLink(c.target.id)" class="link">{{ c.target.username }}</router-link></dd>
       <dt>Подана</dt><dd>{{ formatDate(c.createdAt) }}</dd>
       <template v-if="c.status !== 'open'">
         <dt>Рассмотрена</dt><dd>{{ c.resolvedAt ? formatDate(c.resolvedAt) : '—' }}</dd>

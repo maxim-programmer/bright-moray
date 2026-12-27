@@ -18,7 +18,7 @@ const current = computed(() => state.user)
 const user = state.user || {}
 
 // Личные данные
-const profile = reactive({ name: user.name || '', dormId: user.dormId || '' })
+const profile = reactive({ dormId: user.dormId || '' })
 const profileMsg = reactive({ error: '', done: '', busy: false })
 async function saveProfile() {
   if (profileMsg.busy) return
@@ -98,10 +98,6 @@ async function exit(everywhere) {
       <form class="form settings-card wide-card" @submit.prevent="saveProfile">
         <h2>Личные данные</h2>
         <label class="field">
-          Имя
-          <input v-model="profile.name" type="text" autocomplete="name" />
-        </label>
-        <label class="field">
           Общежитие
           <select v-model="profile.dormId">
             <option v-for="dorm in state.dorms" :key="dorm.id" :value="dorm.id">
@@ -116,7 +112,7 @@ async function exit(everywhere) {
 
       <form class="form settings-card" @submit.prevent="saveUsername">
         <h2>Никнейм</h2>
-        <div class="muted">Сейчас: <b>@{{ current.username }}</b></div>
+        <div class="muted">Сейчас: <b>{{ current.username }}</b></div>
         <label class="field">
           Новый никнейм
           <input v-model="newUsername" type="text" autocomplete="username" />

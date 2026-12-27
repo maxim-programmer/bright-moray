@@ -317,10 +317,7 @@ export async function logoutAll() {
 
 // Профиль меняет сервер; в стор кладём то, что он вернул
 export async function updateProfile(data) {
-  state.user = await api.updateProfile({
-    name: data.name,
-    dormId: Number(data.dormId)
-  })
+  state.user = await api.updateProfile({ dormId: Number(data.dormId) })
 }
 
 export async function changeUsername(newUsername) {

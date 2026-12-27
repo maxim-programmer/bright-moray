@@ -53,11 +53,10 @@ async function exit() {
 <template>
   <div v-if="user" class="profile">
     <section class="profile-card">
-      <div class="avatar">{{ user.name ? user.name[0] : user.username[0] }}</div>
+      <div class="avatar">{{ user.username[0] }}</div>
       <div class="profile-info">
-        <h1>{{ user.name || user.username }}</h1>
+        <h1>{{ user.username }}</h1>
         <div class="profile-meta">
-          <span>@{{ user.username }}</span>
           <span>{{ getDormLabel(user.dormId) }}</span>
         </div>
       </div>

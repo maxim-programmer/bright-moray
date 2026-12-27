@@ -30,7 +30,7 @@ const notice = ref('') // «Жалоба отправлена…»
 
 const dialog = computed(() => chat.active)
 const me = computed(() => state.user?.id)
-const peerName = computed(() => (dialog.value ? dialog.value.peer.name || dialog.value.peer.username : ''))
+const peerName = computed(() => (dialog.value ? dialog.value.peer.username : ''))
 const blockReason = computed(() => composeBlockReason(dialog.value, state.user))
 const length = computed(() => charCount(normalizeBody(text.value)))
 const tooLong = computed(() => length.value > MAX_MESSAGE_LENGTH)
@@ -217,7 +217,6 @@ onMounted(() => {
       @click="onProfileClick"
     >
       <b>{{ peerName }}</b>
-      <span class="muted small">@{{ dialog.peer.username }}</span>
     </router-link>
     <div v-else class="chat-peer">
       <b>{{ chat.opening ? 'Открываем диалог…' : 'Диалог' }}</b>

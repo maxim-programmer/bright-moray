@@ -160,7 +160,7 @@ export const api = {
   recover: (data) => request('POST', '/api/auth/recover', data),
 
   // профиль
-  updateProfile: (data) => request('PUT', '/api/me/profile', data), // { name, dormId }
+  updateProfile: (data) => request('PUT', '/api/me/profile', data), // { dormId }
   changeUsername: (newUsername) => request('PUT', '/api/me/username', { newUsername }),
   changePassword: (data) => request('PUT', '/api/me/password', data), // { current, newPassword, confirm }; другие устройства сервер разлогинит
   myStats: () => request('GET', '/api/me/stats'),
@@ -172,7 +172,7 @@ export const api = {
   myBidLots: () => request('GET', '/api/me/bids'),
 
   // публичный профиль другого пользователя, сессия не нужна.
-  // { username, name, dorm, stats: { participated, lots, won, rating, complaints }, activeLots: [Lot] }
+  // { username, dorm, stats: { participated, lots, won, rating, complaints }, activeLots: [Lot] }
   userProfile: (id) => request('GET', `/api/users/${encodeURIComponent(id)}`),
 
   // лоты. params: category, sub, q, status(active|finished|all), sort, priceMin, priceMax, dormId, page
@@ -203,7 +203,7 @@ export const api = {
   // (realtime.js), REST — запасной путь, когда сокет не подключён
   chatDialogs: () => request('GET', '/api/chat/dialogs'), // { dialogs, unread }
   chatUnread: () => request('GET', '/api/chat/unread'), // { unread }
-  chatUsers: (q) => request('GET', `/api/chat/users${qs({ q })}`), // { users: [{ id, username, name, dialogId? }] }
+  chatUsers: (q) => request('GET', `/api/chat/users${qs({ q })}`), // { users: [{ id, username, dialogId? }] }
   openChatDialog: (userId) => request('POST', '/api/chat/dialogs', { userId }), // → Dialog
   chatDialog: (id) => request('GET', `/api/chat/dialogs/${id}`), // → Dialog
   chatMessages: (id, params) => request('GET', `/api/chat/dialogs/${id}/messages${qs(params)}`), // before, limit → { messages, hasMore, myReadId, peerReadId }

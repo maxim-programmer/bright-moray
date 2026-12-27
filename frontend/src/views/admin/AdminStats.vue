@@ -140,7 +140,6 @@ onMounted(load)
             <tr v-for="u in stats.topUsers" :key="u.id">
               <td>
                 <router-link :to="'/admin/users/' + u.id" class="admin-link">{{ u.username }}</router-link>
-                <div class="muted small">{{ u.name }}</div>
               </td>
               <td class="num">{{ u.lots }}</td>
               <td class="num">{{ u.bids }}</td>

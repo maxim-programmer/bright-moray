@@ -126,10 +126,10 @@ onUnmounted(() => clearTimeout(searchTimer))
             :class="{ unread: d.unread > 0 }"
             @click="openDialog(d)"
           >
-            <span class="chat-avatar" aria-hidden="true">{{ (d.peer.name || d.peer.username)[0] }}</span>
+            <span class="chat-avatar" aria-hidden="true">{{ d.peer.username[0] }}</span>
             <span class="chat-dialog-main">
               <span class="chat-dialog-top">
-                <b class="chat-dialog-name">{{ d.peer.name || d.peer.username }}</b>
+                <b class="chat-dialog-name">{{ d.peer.username }}</b>
                 <span class="chat-dialog-time muted">{{ d.lastMessage ? formatChatTime(d.lastMessage.createdAt, state.now) : '' }}</span>
               </span>
               <span class="chat-dialog-bottom">
@@ -143,16 +143,15 @@ onUnmounted(() => clearTimeout(searchTimer))
 
         <div v-else class="chat-list">
           <div class="chat-search">
-            <input v-model="query" type="search" maxlength="100" placeholder="Имя или никнейм" aria-label="Поиск пользователей по имени или никнейму" />
+            <input v-model="query" type="search" maxlength="100" placeholder="Никнейм" aria-label="Поиск пользователей по никнейму" />
           </div>
           <div v-if="peopleError" class="error chat-inline-error">{{ peopleError }}</div>
           <div v-if="peopleLoading && !people.length" class="chat-empty muted">Ищем…</div>
           <div v-else-if="peopleLoaded && !people.length && !peopleError" class="chat-empty muted">Никого не нашли.</div>
           <button v-for="u in people" :key="u.id" type="button" class="chat-dialog-item" @click="writeTo(u)">
-            <span class="chat-avatar" aria-hidden="true">{{ (u.name || u.username)[0] }}</span>
+            <span class="chat-avatar" aria-hidden="true">{{ u.username[0] }}</span>
             <span class="chat-dialog-main">
-              <b class="chat-dialog-name">{{ u.name || u.username }}</b>
-              <span class="chat-dialog-preview muted">@{{ u.username }}</span>
+              <b class="chat-dialog-name">{{ u.username }}</b>
             </span>
             <span class="chat-write">{{ u.dialogId ? 'Открыть' : 'Написать' }}</span>
           </button>

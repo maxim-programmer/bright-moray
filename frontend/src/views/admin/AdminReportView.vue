@@ -111,12 +111,10 @@ onMounted(refresh)
         <dt>Кто пожаловался</dt>
         <dd>
           <router-link :to="'/admin/users/' + report.reporter.id" class="admin-link">{{ report.reporter.username }}</router-link>
-          · {{ report.reporter.name }}
         </dd>
         <dt>На кого</dt>
         <dd>
           <router-link :to="'/admin/users/' + report.reported.id" class="admin-link">{{ report.reported.username }}</router-link>
-          · {{ report.reported.name }}
           · <router-link :to="{ path: '/admin/reports', query: { userId: report.reported.id, status: '' } }" class="admin-link">все жалобы на него</router-link>
         </dd>
         <dt>Причина</dt><dd class="report-reason">{{ report.reason }}</dd>
@@ -139,7 +137,7 @@ onMounted(refresh)
       <h2>Переписка</h2>
       <p class="muted small">
         Переписку пользователей можно читать только по жалобе. Каждый просмотр записывается в журнал событий
-        с вашим именем, номером жалобы и числом прочитанных сообщений.
+        с вашим никнеймом, номером жалобы и числом прочитанных сообщений.
       </p>
       <div class="admin-actions">
         <button class="button" type="button" :disabled="loadEvidence.loading.value" @click="showEvidence">

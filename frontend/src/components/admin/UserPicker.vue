@@ -3,11 +3,11 @@ import { ref, watch, onUnmounted } from 'vue'
 import { adminApi } from '../../api'
 import { handleApiError } from '../../store'
 
-// Выбор пользователя: поиск по имени, никнейму или ID.
+// Выбор пользователя: поиск по никнейму или ID.
 const props = defineProps({
   modelValue: { type: [String, Number], default: '' }, // ID или ''
   label: { type: String, default: 'Пользователь' },
-  placeholder: { type: String, default: 'имя, никнейм или ID' }
+  placeholder: { type: String, default: 'никнейм или ID' }
 })
 const emit = defineEmits(['update:modelValue'])
 
@@ -122,7 +122,7 @@ onUnmounted(cancelSearch)
         :class="{ active: i === active }"
         @mousedown.prevent="pick(u)"
       >
-        <b>{{ u.username }}</b> <span class="muted">№{{ u.id }} · {{ u.name }}</span>
+        <b>{{ u.username }}</b> <span class="muted">№{{ u.id }}</span>
       </li>
     </ul>
     <small v-if="error" class="error">{{ error }}</small>

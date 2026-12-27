@@ -6,7 +6,6 @@ import { state, register, handleApiError } from '../store'
 
 const router = useRouter()
 const form = reactive({
-  name: '',
   username: '',
   dormId: '',
   password: '',
@@ -43,10 +42,6 @@ async function submit() {
   </div>
   <form v-else class="form narrow" @submit.prevent="submit">
     <h1>Регистрация</h1>
-    <label class="field">
-      Имя
-      <input v-model="form.name" type="text" autocomplete="name" />
-    </label>
     <label class="field">
       Никнейм
       <input v-model="form.username" type="text" autocomplete="username" />
