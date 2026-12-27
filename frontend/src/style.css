@@ -2112,14 +2112,6 @@ textarea {
   font-size: 14px;
 }
 
-.stat-link {
-  transition: box-shadow 0.15s;
-}
-
-.stat-link:hover {
-  box-shadow: var(--shadow-hover);
-}
-
 .rating-panel {
   background: var(--white);
   border-radius: var(--radius);

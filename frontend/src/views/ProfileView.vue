@@ -68,7 +68,7 @@ async function exit() {
         <div v-if="exitError" class="error">{{ exitError }}</div>
       </div>
       <div class="profile-stats">
-        <a href="#rating" class="stat stat-link"><b>{{ user.rating ?? stats.rating }}</b><span>рейтинг</span></a>
+        <div class="stat"><b>{{ user.rating ?? stats.rating }}</b><span>рейтинг</span></div>
         <div class="stat"><b>{{ stats.deals }}</b><span>сделок</span></div>
         <div class="stat"><b>{{ stats.created }}</b><span>создано лотов</span></div>
         <div class="stat"><b>{{ stats.participated }}</b><span>участий в торгах</span></div>
