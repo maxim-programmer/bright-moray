@@ -59,7 +59,7 @@ async function toggle(type, on) {
 </script>
 
 <template>
-  <div id="notifications" ref="root" class="form settings-card wide-card">
+  <div id="notifications" ref="root" class="form settings-card">
     <h2>Уведомления</h2>
     <p class="muted">
       Какие события показывать в колокольчике. Уведомления о заморозке аккаунта приходят всегда.

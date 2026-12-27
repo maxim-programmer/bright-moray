@@ -1784,11 +1784,10 @@ textarea {
   margin: 6px 0 24px;
 }
 
-.settings-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
+.settings-list {
+  display: flex;
+  flex-direction: column;
   gap: 24px;
-  align-items: start;
 }
 
 .settings-card {
@@ -1796,14 +1795,14 @@ textarea {
   margin: 0;
 }
 
-.wide-card {
-  grid-column: 1 / -1;
+.settings-card > .muted {
+  margin: 0;
+  text-align: left;
 }
 
 .danger-zone {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
+  flex-direction: column;
   gap: 16px;
   padding: 24px 32px;
   background: var(--white);
@@ -1819,9 +1818,10 @@ textarea {
   margin: 4px 0 0;
 }
 
+/* кнопки одного размера: две равные колонки, на телефоне — одна под другой */
 .exit-actions {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 12px;
 }
 
@@ -1915,8 +1915,7 @@ textarea {
   /* minmax(0, …): иначе столбец растягивается по самому широкому содержимому (длинный никнейм,
      таблица, галерея) и страница становится шире экрана */
   .lot-layout,
-  .profile-columns,
-  .settings-grid {
+  .profile-columns {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -1958,10 +1957,17 @@ textarea {
     font-size: 17px;
   }
 
-  .bid-row,
-  .danger-zone {
+  .bid-row {
     flex-direction: column;
     align-items: stretch;
+  }
+
+  .danger-zone {
+    padding: 24px 18px;
+  }
+
+  .exit-actions {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .form {

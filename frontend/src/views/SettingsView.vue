@@ -94,8 +94,8 @@ async function exit(everywhere) {
       <h1>Настройки</h1>
     </div>
 
-    <div class="settings-grid">
-      <form class="form settings-card wide-card" @submit.prevent="saveProfile">
+    <div class="settings-list">
+      <form class="form settings-card" @submit.prevent="saveProfile">
         <h2>Личные данные</h2>
         <label class="field">
           Общежитие
@@ -148,7 +148,7 @@ async function exit(everywhere) {
 
       <NotificationSettings />
 
-      <div class="settings-card danger-zone wide-card">
+      <div class="settings-card danger-zone">
         <div>
           <h2>Выход</h2>
           <p class="muted">Завершить сессию на этом устройстве или сразу на всех, где вы входили.</p>
