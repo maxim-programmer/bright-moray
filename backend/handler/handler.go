@@ -37,7 +37,6 @@ type Handler struct {
 	// чат: поиск людей и создание диалогов (отправку сообщений ограничивает хаб)
 	chatSearchRate *limiter
 	chatOpenRate   *limiter
-	chatReportRate *limiter
 
 	// восстановление доступа: попытки по IP и по никнейму, перевыпуск кодов — по пользователю
 	recoverRate       *limiter
@@ -79,7 +78,6 @@ func New(q *db.Queries, cfg config.Config, opts ...Option) *Handler {
 
 		chatSearchRate: newLimiter(60, time.Minute),
 		chatOpenRate:   newLimiter(30, time.Hour),
-		chatReportRate: newLimiter(10, time.Hour),
 
 		recoverRate:       newLimiter(10, 15*time.Minute),
 		recoverUserRate:   newLimiter(5, time.Hour),

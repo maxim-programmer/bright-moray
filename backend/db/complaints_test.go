@@ -17,7 +17,7 @@ func TestComplaintFlow(t *testing.T) {
 	// до окончания торгов жаловаться нельзя
 	active := newFinishedLot(t, q, seller.ID, "1 hour", map[int64]int{winner.ID: 500})
 	desc := "Не отвечает в чате уже неделю"
-	if _, err := q.CreateComplaint(ctx, seller.ID, NewComplaint{LotID: active, TargetID: winner.ID, Type: model.ComplaintNoContact, Description: desc}); apiCode(err) != "lot_not_finished" {
+	if _, err := q.CreateComplaint(ctx, seller.ID, NewComplaint{Category: model.CategoryAuction, LotID: active, TargetID: winner.ID, Type: model.ComplaintNoContact, Description: desc}); apiCode(err) != "lot_not_finished" {
 		t.Fatalf("жалоба до окончания: %v", err)
 	}
 
@@ -26,10 +26,10 @@ func TestComplaintFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 	// посторонний не участник; «не вышел на связь» — только между продавцом и победителем
-	if _, err := q.CreateComplaint(ctx, stranger.ID, NewComplaint{LotID: lot, TargetID: seller.ID, Type: model.ComplaintOther, Description: desc}); apiCode(err) != "not_participant" {
+	if _, err := q.CreateComplaint(ctx, stranger.ID, NewComplaint{Category: model.CategoryAuction, LotID: lot, TargetID: seller.ID, Type: model.ComplaintOther, Description: desc}); apiCode(err) != "not_participant" {
 		t.Fatalf("посторонний: %v", err)
 	}
-	if _, err := q.CreateComplaint(ctx, loser.ID, NewComplaint{LotID: lot, TargetID: seller.ID, Type: model.ComplaintNoContact, Description: desc}); apiCode(err) != "validation" {
+	if _, err := q.CreateComplaint(ctx, loser.ID, NewComplaint{Category: model.CategoryAuction, LotID: lot, TargetID: seller.ID, Type: model.ComplaintNoContact, Description: desc}); apiCode(err) != "validation" {
 		t.Fatalf("проигравший — «не вышел на связь»: %v", err)
 	}
 	// переписка сторон прикладывается копией
@@ -41,12 +41,12 @@ func TestComplaintFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 	c, err := q.CreateComplaint(ctx, seller.ID, NewComplaint{
-		LotID: lot, TargetID: winner.ID, Type: model.ComplaintNoContact, Description: desc, AttachChat: true,
+		Category: model.CategoryAuction, LotID: lot, TargetID: winner.ID, Type: model.ComplaintNoContact, Description: desc, AttachChat: true,
 	})
 	if err != nil || c.Status != model.ComplaintOpen || len(c.Messages) < 2 { // системное об итогах + вопрос продавца
 		t.Fatalf("жалоба: %+v, %v", c, err)
 	}
-	if _, err := q.CreateComplaint(ctx, seller.ID, NewComplaint{LotID: lot, TargetID: loser.ID, Type: model.ComplaintOther, Description: desc}); apiCode(err) != "already_complained" {
+	if _, err := q.CreateComplaint(ctx, seller.ID, NewComplaint{Category: model.CategoryAuction, LotID: lot, TargetID: loser.ID, Type: model.ComplaintOther, Description: desc}); apiCode(err) != "already_complained" {
 		t.Fatalf("вторая жалоба по тому же лоту: %v", err)
 	}
 	// тот, на кого пожаловались, видит жалобу без доказательств; посторонний — не видит

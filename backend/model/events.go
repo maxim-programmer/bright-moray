@@ -47,11 +47,9 @@ const (
 	EvDormUpdated     = "dorm.updated"
 	EvDormDeleted     = "dorm.deleted"
 
-	EvChatReportCreated  = "chat.report_created"  // пользователь пожаловался на диалог
-	EvChatReportResolved = "chat.report_resolved" // жалоба рассмотрена администратором
-	EvChatAdminRead      = "chat.admin_read"      // администратор прочитал переписку (каждый доступ)
+	EvChatAdminRead = "chat.admin_read" // администратор прочитал переписку (каждый доступ)
 
-	EvComplaintCreated  = "complaint.created"  // жалоба на пользователя по лоту
+	EvComplaintCreated  = "complaint.created"  // жалоба на пользователя
 	EvComplaintResolved = "complaint.resolved" // администратор принял или отклонил жалобу
 
 	EvAdminCLICreated  = "admin.cli_created"  // учётная запись создана командой make admin-create
@@ -101,8 +99,6 @@ var EventLabels = []struct{ Type, Label string }{
 	{EvDormCreated, "Общежитие добавлено"},
 	{EvDormUpdated, "Общежитие изменено"},
 	{EvDormDeleted, "Общежитие удалено"},
-	{EvChatReportCreated, "Жалоба на диалог"},
-	{EvChatReportResolved, "Жалоба на диалог рассмотрена"},
 	{EvChatAdminRead, "Администратор прочитал переписку"},
 	{EvComplaintCreated, "Жалоба подана"},
 	{EvComplaintResolved, "Жалоба рассмотрена"},

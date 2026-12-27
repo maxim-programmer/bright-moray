@@ -344,6 +344,22 @@ func (q *Queries) OpenChatDialog(ctx context.Context, uid, peerID int64) (model.
 	return q.ChatDialog(ctx, uid, id)
 }
 
+// DialogWith возвращает id диалога с пользователем peerID, создавая пустой при необходимости. В отличие от
+// OpenChatDialog доступен и замороженному: нужен, чтобы запретить пользователю писать.
+func (q *Queries) DialogWith(ctx context.Context, uid, peerID int64) (int64, error) {
+	if peerID == uid {
+		return 0, model.Errf(400, "validation", "Нельзя заблокировать самого себя")
+	}
+	var exists bool
+	if err := q.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE id = $1)`, peerID).Scan(&exists); err != nil {
+		return 0, err
+	}
+	if !exists {
+		return 0, ErrNotFound
+	}
+	return ensureDialog(ctx, q.db, uid, peerID)
+}
+
 func (q *Queries) frozenReason(ctx context.Context, uid int64) string {
 	var reason string
 	_ = q.db.QueryRowContext(ctx, `SELECT COALESCE(frozen_reason, '') FROM users WHERE id = $1`, uid).Scan(&reason)

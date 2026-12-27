@@ -94,7 +94,7 @@ func (q *Queries) ConfirmDeal(ctx context.Context, uid, lotID int64, s model.Set
 	} else {
 		note, err := notify(ctx, tx, NewNotification{
 			UserID: peer, Type: model.NoteDealConfirmed, Title: who + " подтвердил сделку",
-			Body: fmt.Sprintf("«%s»: подтвердите, что сделка состоялась, или пожалуйтесь, если что-то пошло не так. "+
+			Body: fmt.Sprintf("«%s»: подтвердите, что сделка состоялась, или подайте жалобу в профиле второй стороны, если что-то пошло не так. "+
 				"Через %d дней сделка будет засчитана автоматически.", d.Title, model.DealAutoConfirmDays),
 			LotID: lotID,
 		})

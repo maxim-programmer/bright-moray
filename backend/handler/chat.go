@@ -199,7 +199,8 @@ func (h *Handler) ChatRead(w http.ResponseWriter, r *http.Request, uid int64) {
 	})
 }
 
-// ChatBlock / ChatUnblock — POST / DELETE /api/chat/dialogs/{id}/block: блокировка собеседника.
+// ChatBlock / ChatUnblock — POST / DELETE /api/users/{id}/chat-block: запретить пользователю писать мне
+// (и снять запрет). Работает и до первого сообщения.
 func (h *Handler) ChatBlock(w http.ResponseWriter, r *http.Request, uid int64) {
 	h.setChatBlock(w, r, uid, true)
 }
@@ -209,8 +210,18 @@ func (h *Handler) ChatUnblock(w http.ResponseWriter, r *http.Request, uid int64)
 }
 
 func (h *Handler) setChatBlock(w http.ResponseWriter, r *http.Request, uid int64, blocked bool) {
-	id, ok := dialogPathID(w, r)
+	target, ok := pathID(r)
 	if !ok {
+		writeError(w, http.StatusNotFound, "not_found", "Пользователь не найден")
+		return
+	}
+	id, err := h.q.DialogWith(r.Context(), uid, target)
+	if errors.Is(err, db.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "not_found", "Пользователь не найден")
+		return
+	}
+	if err != nil {
+		fail(w, r, err)
 		return
 	}
 	peer, err := h.q.SetChatBlocked(r.Context(), uid, id, blocked)
@@ -234,9 +245,8 @@ func setupChatRoutes(mux *http.ServeMux, h *Handler) {
 	mux.HandleFunc("GET /api/chat/dialogs/{id}/messages", h.authed(h.ChatMessages))
 	mux.HandleFunc("POST /api/chat/dialogs/{id}/messages", h.authed(h.ChatSend))
 	mux.HandleFunc("POST /api/chat/dialogs/{id}/read", h.authed(h.ChatRead))
-	mux.HandleFunc("POST /api/chat/dialogs/{id}/block", h.authed(h.ChatBlock))
-	mux.HandleFunc("DELETE /api/chat/dialogs/{id}/block", h.authed(h.ChatUnblock))
-	mux.HandleFunc("POST /api/chat/dialogs/{id}/report", h.authed(h.ChatReport))
+	mux.HandleFunc("POST /api/users/{id}/chat-block", h.authed(h.ChatBlock))
+	mux.HandleFunc("DELETE /api/users/{id}/chat-block", h.authed(h.ChatUnblock))
 	mux.HandleFunc("GET /api/chat/unread", h.authed(h.ChatUnread))
 	mux.HandleFunc("GET /api/chat/users", h.authed(h.ChatSearchUsers))
 }

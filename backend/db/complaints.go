@@ -11,29 +11,29 @@ import (
 	"time"
 )
 
-// Жалобы на участников торгов. Подаются после окончания аукциона одним из его участников (продавец
-// или сделавший ставку) на другого участника, по одной на лот от одного автора. К жалобе прикладываются
-// описание, скриншоты и (по желанию) копия последних сообщений переписки сторон. Администратор
-// принимает или отклоняет жалобу с комментарием; последствия (рейтинг, заморозка, блокировка)
-// применяются в той же транзакции, обе стороны получают уведомление.
+// Жалобы на пользователей. Все жалобы — в одной таблице и различаются категорией: общение в чате
+// (прикрепляются последние сообщения диалога), аукцион (подаёт участник завершённых торгов на другого
+// участника, одна на лот), профиль и прочее. Администратор принимает или отклоняет жалобу с комментарием;
+// последствия (рейтинг, заморозка, блокировка) применяются в той же транзакции, обе стороны получают уведомление.
 
-// NewComplaint — жалоба, которую подаёт пользователь (поля уже проверены обработчиком).
+// NewComplaint — жалоба, которую подаёт пользователь (тексты и скриншоты уже проверены обработчиком).
 type NewComplaint struct {
-	LotID       int64
+	Category    string
+	LotID       int64 // только для model.CategoryAuction
 	TargetID    int64
 	Type        string
 	Description string
 	Images      []model.LotImage
-	AttachChat  bool
+	AttachChat  bool // к жалобе на аукцион приложить переписку; к жалобе на общение она прикладывается всегда
 }
 
 const complaintSelect = `
-SELECT c.id, c.lot_id, l.title, c.type, c.status, c.description, c.created_at, c.resolved_at, c.resolved_by,
+SELECT c.id, c.category, c.lot_id, COALESCE(l.title, ''), c.dialog_id, c.type, c.status, c.description, c.created_at, c.resolved_at, c.resolved_by,
        COALESCE(c.resolution, ''), c.rating_delta, COALESCE(c.sanction, ''), c.sanction_until,
-       a.id, a.username, t.id, t.username,
+       a.id, a.username, t.id, t.username, COALESCE(c.target_username, ''),
        (SELECT COUNT(*) FROM complaint_messages m WHERE m.complaint_id = c.id)
 FROM complaints c
-JOIN lots l ON l.id = c.lot_id
+LEFT JOIN lots l ON l.id = c.lot_id
 JOIN users a ON a.id = c.author_id
 JOIN users t ON t.id = c.target_id`
 
@@ -41,15 +41,27 @@ func scanComplaint(row interface{ Scan(...any) error }) (model.Complaint, error)
 	var c model.Complaint
 	var created time.Time
 	var resolvedAt, until sql.NullTime
-	var resolvedBy, delta sql.NullInt64
-	err := row.Scan(&c.ID, &c.LotID, &c.LotTitle, &c.Type, &c.Status, &c.Description, &created, &resolvedAt, &resolvedBy,
+	var resolvedBy, delta, lot, dialog sql.NullInt64
+	err := row.Scan(&c.ID, &c.Category, &lot, &c.LotTitle, &dialog, &c.Type, &c.Status, &c.Description, &created, &resolvedAt, &resolvedBy,
 		&c.Resolution, &delta, &c.Sanction, &until,
-		&c.Author.ID, &c.Author.Username, &c.Target.ID, &c.Target.Username,
+		&c.Author.ID, &c.Author.Username, &c.Target.ID, &c.Target.Username, &c.TargetWas,
 		&c.MessagesCount)
 	if err != nil {
 		return c, err
 	}
-	c.TypeLabel = model.ComplaintTypeLabel(c.Type)
+	c.TypeLabel = model.ComplaintTypeLabel(c.Category, c.Type)
+	c.Title = model.ComplaintTitle(c.Category, c.Type)
+	if c.TargetWas == c.Target.Username {
+		c.TargetWas = ""
+	}
+	if lot.Valid {
+		v := lot.Int64
+		c.LotID = &v
+	}
+	if dialog.Valid {
+		v := dialog.Int64
+		c.DialogID = &v
+	}
 	c.CreatedAt = ms(created)
 	if resolvedAt.Valid {
 		v := ms(resolvedAt.Time)
@@ -77,11 +89,11 @@ func complaintEvidence(ctx context.Context, ex chatDB, c *model.Complaint) error
 	if err != nil {
 		return err
 	}
+	defer rows.Close()
 	c.Images = []model.LotImage{}
 	for rows.Next() {
 		var im model.LotImage
 		if err := rows.Scan(&im.URL, &im.Thumb); err != nil {
-			rows.Close()
 			return err
 		}
 		c.Images = append(c.Images, im)
@@ -90,29 +102,53 @@ func complaintEvidence(ctx context.Context, ex chatDB, c *model.Complaint) error
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	rows, err = ex.QueryContext(ctx, `
-		SELECT message_id, sender_id, kind, body, created_at FROM complaint_messages
-		WHERE complaint_id = $1 ORDER BY message_id`, c.ID)
-	if err != nil {
-		return err
+	c.Messages, err = complaintMessages(ctx, ex, c.ID)
+	return err
+}
+
+// adminEvidence — доказательства для администратора. Переписку по жалобе на общение он открывает отдельно
+// (AdminComplaintEvidence), чтобы каждое чтение попало в журнал; здесь остаётся только число сообщений.
+func adminEvidence(ctx context.Context, ex chatDB, c *model.Complaint) error {
+	err := complaintEvidence(ctx, ex, c)
+	if c.Category == model.CategoryChat {
+		c.Messages = nil
 	}
+	return err
+}
+
+// complaintMessages — копии сообщений, приложенные к жалобе, от старых к новым.
+func complaintMessages(ctx context.Context, ex chatDB, id int64) ([]model.ComplaintMessage, error) {
+	rows, err := ex.QueryContext(ctx, `
+		SELECT message_id, sender_id, kind, body, lot_id, created_at FROM complaint_messages
+		WHERE complaint_id = $1 ORDER BY message_id`, id)
+	if err != nil {
+		return nil, err
+	}
+	return scanComplaintMessages(rows)
+}
+
+func scanComplaintMessages(rows *sql.Rows) ([]model.ComplaintMessage, error) {
 	defer rows.Close()
-	c.Messages = []model.ComplaintMessage{}
+	out := []model.ComplaintMessage{}
 	for rows.Next() {
 		var m model.ComplaintMessage
-		var sender sql.NullInt64
+		var sender, lot sql.NullInt64
 		var created time.Time
-		if err := rows.Scan(&m.ID, &sender, &m.Kind, &m.Body, &created); err != nil {
-			return err
+		if err := rows.Scan(&m.ID, &sender, &m.Kind, &m.Body, &lot, &created); err != nil {
+			return nil, err
 		}
 		if sender.Valid {
 			v := sender.Int64
 			m.SenderID = &v
 		}
+		if lot.Valid {
+			v := lot.Int64
+			m.LotID = &v
+		}
 		m.CreatedAt = ms(created)
-		c.Messages = append(c.Messages, m)
+		out = append(out, m)
 	}
-	return rows.Err()
+	return out, rows.Err()
 }
 
 // lotParticipant: продавец или сделал хотя бы одну ставку.
@@ -125,74 +161,109 @@ func lotParticipant(ctx context.Context, tx *sql.Tx, lotID, author, uid int64) (
 	return ok, err
 }
 
-// CreateComplaint подаёт жалобу. Правила:
+// checkLotComplaint — правила жалобы на аукцион:
 //   - лот закончился (торги завершены или отменены);
-//   - автор и тот, на кого жалуются, — участники лота (продавец или делали ставки), не одно лицо;
+//   - автор и тот, на кого жалуются, — участники лота (продавец или делали ставки);
 //   - «не вышел на связь» — только между продавцом и победителем; «запрещённый товар» — только на продавца;
-//     «подозрительные ставки» — только на того, кто делал ставки;
-//   - одна жалоба на лот от одного автора (409 already_complained), не больше model.ComplaintsPerDay в сутки.
+//     «подозрительные ставки» — только на того, кто делал ставки.
+func checkLotComplaint(ctx context.Context, tx *sql.Tx, uid int64, n NewComplaint) error {
+	l, err := lockLot(ctx, tx, n.LotID)
+	if errors.Is(err, ErrNotFound) {
+		return model.Errf(404, "not_found", "Лот не найден")
+	}
+	if err != nil {
+		return err
+	}
+	me, err := lotParticipant(ctx, tx, n.LotID, l.Author, uid)
+	if err != nil {
+		return err
+	}
+	if !l.public() && !me {
+		return model.Errf(404, "not_found", "Лот не найден")
+	}
+	if !l.finishedNow() && l.Status != model.StatusCancelled {
+		return model.Errf(409, "lot_not_finished", "Пожаловаться можно после окончания торгов")
+	}
+	if !me {
+		return model.Errf(403, "not_participant", "Пожаловаться могут только участники торгов: продавец и те, кто делал ставки")
+	}
+	target, err := lotParticipant(ctx, tx, n.LotID, l.Author, n.TargetID)
+	if err != nil {
+		return err
+	}
+	if !target {
+		return model.Errf(400, "validation", "Пожаловаться можно только на участника этих торгов")
+	}
+	switch n.Type {
+	case model.ComplaintNoContact:
+		winner, _, ok, err := leaderOf(ctx, tx, n.LotID)
+		if err != nil {
+			return err
+		}
+		pair := ok && l.finishedNow() && ((uid == l.Author && n.TargetID == winner) || (uid == winner && n.TargetID == l.Author))
+		if !pair {
+			return model.Errf(400, "validation", "«Не вышел на связь» — жалоба продавца на победителя или победителя на продавца")
+		}
+	case model.ComplaintProhibited:
+		if n.TargetID != l.Author {
+			return model.Errf(400, "validation", "«Запрещённый товар» — жалоба на продавца лота")
+		}
+	case model.ComplaintSuspicious:
+		if n.TargetID == l.Author { // продавец ставок на свой лот не делает
+			return model.Errf(400, "validation", "«Подозрительные ставки» — жалоба на того, кто делал ставки")
+		}
+	}
+	return nil
+}
+
+// CreateComplaint подаёт жалобу на пользователя. Причина должна подходить к категории, на себя жаловаться
+// нельзя. Аукцион — см. checkLotComplaint, одна жалоба на лот (409 already_complained). Общение в чате —
+// только если с пользователем есть переписка (409 empty_dialog). Кроме аукциона, одновременно может быть
+// одна нерассмотренная жалоба категории на пользователя (409 already_open). Всего — не больше
+// model.ComplaintsPerDay в сутки.
 func (q *Queries) CreateComplaint(ctx context.Context, uid int64, n NewComplaint) (model.Complaint, error) {
+	cat, ok := model.ComplaintCategoryByID(n.Category)
+	if !ok {
+		return model.Complaint{}, model.Errf(400, "validation", "Выберите категорию жалобы")
+	}
+	if !cat.Allows(n.Type) {
+		return model.Complaint{}, model.Errf(400, "validation", "Выберите причину жалобы")
+	}
+	if n.TargetID == uid {
+		return model.Complaint{}, model.Errf(400, "validation", "Нельзя пожаловаться на себя")
+	}
 	tx, err := q.db.BeginTx(ctx, nil)
 	if err != nil {
 		return model.Complaint{}, err
 	}
 	defer tx.Rollback()
 
-	l, err := lockLot(ctx, tx, n.LotID)
-	if err != nil {
+	var username string
+	if err := tx.QueryRowContext(ctx, `SELECT username FROM users WHERE id = $1`, n.TargetID).Scan(&username); err != nil {
+		if errors.Is(mapErr(err), ErrNotFound) {
+			return model.Complaint{}, model.Errf(404, "not_found", "Пользователь не найден")
+		}
 		return model.Complaint{}, err
 	}
-	if !l.public() && l.Author != uid {
-		return model.Complaint{}, ErrNotFound
-	}
-	if !l.finishedNow() && l.Status != model.StatusCancelled {
-		return model.Complaint{}, model.Errf(409, "lot_not_finished", "Пожаловаться можно после окончания торгов")
-	}
-	if n.TargetID == uid {
-		return model.Complaint{}, model.Errf(400, "validation", "Нельзя пожаловаться на себя")
-	}
-	me, err := lotParticipant(ctx, tx, n.LotID, l.Author, uid)
-	if err != nil {
-		return model.Complaint{}, err
-	}
-	if !me {
-		return model.Complaint{}, model.Errf(403, "not_participant", "Пожаловаться могут только участники торгов: продавец и те, кто делал ставки")
-	}
-	target, err := lotParticipant(ctx, tx, n.LotID, l.Author, n.TargetID)
-	if err != nil {
-		return model.Complaint{}, err
-	}
-	if !target {
-		return model.Complaint{}, model.Errf(400, "validation", "Пожаловаться можно только на участника этих торгов")
-	}
-	switch n.Type {
-	case model.ComplaintNoContact:
-		winner, _, ok, err := leaderOf(ctx, tx, n.LotID)
-		if err != nil {
+	var dialogID, upTo int64
+	if n.Category == model.CategoryAuction {
+		if err := checkLotComplaint(ctx, tx, uid, n); err != nil {
 			return model.Complaint{}, err
 		}
-		pair := ok && l.finishedNow() && ((uid == l.Author && n.TargetID == winner) || (uid == winner && n.TargetID == l.Author))
-		if !pair {
-			return model.Complaint{}, model.Errf(400, "validation", "«Не вышел на связь» — жалоба продавца на победителя или победителя на продавца")
+	} else {
+		n.LotID = 0
+	}
+	if n.Category == model.CategoryChat || (n.Category == model.CategoryAuction && n.AttachChat) {
+		lo, hi := orderedPair(uid, n.TargetID)
+		err := tx.QueryRowContext(ctx, `
+			SELECT id, COALESCE(last_message_id, 0) FROM chat_dialogs WHERE user_lo = $1 AND user_hi = $2`, lo, hi).
+			Scan(&dialogID, &upTo)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return model.Complaint{}, err
 		}
-	case model.ComplaintProhibited:
-		if n.TargetID != l.Author {
-			return model.Complaint{}, model.Errf(400, "validation", "«Запрещённый товар» — жалоба на продавца лота")
+		if n.Category == model.CategoryChat && upTo == 0 {
+			return model.Complaint{}, model.Errf(409, "empty_dialog", "С этим пользователем нет переписки")
 		}
-	case model.ComplaintSuspicious:
-		if n.TargetID == l.Author {
-			var bid bool
-			if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM bids WHERE lot_id = $1 AND user_id = $2)`,
-				n.LotID, n.TargetID).Scan(&bid); err != nil {
-				return model.Complaint{}, err
-			}
-			if !bid {
-				return model.Complaint{}, model.Errf(400, "validation", "«Подозрительные ставки» — жалоба на того, кто делал ставки")
-			}
-		}
-	case model.ComplaintOther:
-	default:
-		return model.Complaint{}, model.Errf(400, "validation", "Неизвестный тип жалобы")
 	}
 
 	// лимит в сутки: строка автора блокируется, параллельные запросы считаются честно
@@ -206,12 +277,21 @@ func (q *Queries) CreateComplaint(ctx context.Context, uid int64, n NewComplaint
 		return model.Complaint{}, model.Errf(429, "rate_limited", "Слишком много жалоб за сутки. Попробуйте завтра")
 	}
 
+	var dialogArg, upToArg sql.NullInt64
+	if n.Category == model.CategoryChat {
+		dialogArg = sql.NullInt64{Int64: dialogID, Valid: true}
+		upToArg = sql.NullInt64{Int64: upTo, Valid: true}
+	}
 	var id int64
 	err = tx.QueryRowContext(ctx, `
-		INSERT INTO complaints (lot_id, author_id, target_id, type, description) VALUES ($1, $2, $3, $4, $5)
-		RETURNING id`, n.LotID, uid, n.TargetID, n.Type, n.Description).Scan(&id)
+		INSERT INTO complaints (category, lot_id, dialog_id, up_to_message_id, author_id, target_id, target_username, type, description)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+		n.Category, nullID(n.LotID), dialogArg, upToArg, uid, n.TargetID, username, n.Type, n.Description).Scan(&id)
 	if errors.Is(mapErr(err), ErrConflict) {
-		return model.Complaint{}, model.Errf(409, "already_complained", "Вы уже подавали жалобу по этому лоту")
+		if n.Category == model.CategoryAuction {
+			return model.Complaint{}, model.Errf(409, "already_complained", "Вы уже подавали жалобу по этому лоту")
+		}
+		return model.Complaint{}, model.Errf(409, "already_open", "Ваша жалоба этой категории уже на рассмотрении")
 	}
 	if err != nil {
 		return model.Complaint{}, mapErr(err)
@@ -224,14 +304,11 @@ func (q *Queries) CreateComplaint(ctx context.Context, uid int64, n NewComplaint
 		}
 	}
 	var attached int64
-	if n.AttachChat {
-		lo, hi := orderedPair(uid, n.TargetID)
+	if upTo > 0 {
 		res, err := tx.ExecContext(ctx, `
-			INSERT INTO complaint_messages (complaint_id, message_id, sender_id, kind, body, created_at)
-			SELECT $1, m.id, m.sender_id, m.kind, m.body, m.created_at FROM chat_messages m
-			JOIN chat_dialogs d ON d.id = m.dialog_id
-			WHERE d.user_lo = $2 AND d.user_hi = $3
-			ORDER BY m.id DESC LIMIT $4`, id, lo, hi, model.ComplaintChatMessages)
+			INSERT INTO complaint_messages (complaint_id, message_id, sender_id, kind, body, lot_id, created_at)
+			SELECT $1, id, sender_id, kind, body, lot_id, created_at FROM chat_messages
+			WHERE dialog_id = $2 AND id <= $3 ORDER BY id DESC LIMIT $4`, id, dialogID, upTo, model.ComplaintChatMessages)
 		if err != nil {
 			return model.Complaint{}, mapErr(err)
 		}
@@ -239,7 +316,7 @@ func (q *Queries) CreateComplaint(ctx context.Context, uid int64, n NewComplaint
 	}
 	if err := insertEvent(ctx, tx, EventInput{
 		Type: model.EvComplaintCreated, UserID: n.TargetID, ActorID: uid, LotID: n.LotID,
-		Details: map[string]any{"complaintId": id, "type": n.Type, "images": len(n.Images), "messages": attached},
+		Details: map[string]any{"complaintId": id, "category": n.Category, "type": n.Type, "images": len(n.Images), "messages": attached},
 	}); err != nil {
 		return model.Complaint{}, err
 	}
@@ -254,6 +331,93 @@ func (q *Queries) CreateComplaint(ctx context.Context, uid int64, n NewComplaint
 	return c, tx.Commit()
 }
 
+// ComplaintOptions — что uid может указать в жалобе на пользователя target: есть ли переписка, по каким общим
+// завершённым торгам (без уже поданной жалобы) и какие категории заняты нерассмотренной жалобой.
+func (q *Queries) ComplaintOptions(ctx context.Context, uid, target int64) (model.ComplaintOptions, error) {
+	o := model.ComplaintOptions{Lots: []model.ComplaintLot{}, Open: []string{}}
+	var exists bool
+	if err := q.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE id = $1)`, target).Scan(&exists); err != nil {
+		return o, err
+	}
+	if !exists {
+		return o, ErrNotFound
+	}
+	if uid == target {
+		return o, nil
+	}
+	lo, hi := orderedPair(uid, target)
+	err := q.db.QueryRowContext(ctx, `
+		SELECT d.last_message_id IS NOT NULL, p.blocked_at IS NOT NULL
+		FROM chat_dialogs d JOIN chat_participants p ON p.dialog_id = d.id AND p.user_id = $3
+		WHERE d.user_lo = $1 AND d.user_hi = $2`, lo, hi, uid).Scan(&o.HasChat, &o.ChatBlocked)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return o, err
+	}
+
+	rows, err := q.db.QueryContext(ctx, `
+		SELECT category FROM complaints WHERE author_id = $1 AND target_id = $2 AND status = 'open' AND category <> 'auction'`,
+		uid, target)
+	if err != nil {
+		return o, err
+	}
+	for rows.Next() {
+		var c string
+		if err := rows.Scan(&c); err != nil {
+			rows.Close()
+			return o, err
+		}
+		o.Open = append(o.Open, c)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return o, err
+	}
+
+	rows, err = q.db.QueryContext(ctx, `
+		SELECT l.id, l.title, l.author_id, l.status <> 'cancelled',
+		       COALESCE((SELECT user_id FROM bids WHERE lot_id = l.id ORDER BY amount DESC, id ASC LIMIT 1), 0)
+		FROM lots l
+		WHERE (l.status IN ('finished', 'cancelled') OR (l.status = 'active' AND l.ends_at <= clock_timestamp()))
+		  AND (l.author_id = $1 OR EXISTS (SELECT 1 FROM bids WHERE lot_id = l.id AND user_id = $1))
+		  AND (l.author_id = $2 OR EXISTS (SELECT 1 FROM bids WHERE lot_id = l.id AND user_id = $2))
+		  AND NOT EXISTS (SELECT 1 FROM complaints WHERE lot_id = l.id AND author_id = $1)
+		ORDER BY l.ends_at DESC, l.id DESC LIMIT 100`, uid, target)
+	if err != nil {
+		return o, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var l model.ComplaintLot
+		var author, winner int64
+		var finished bool
+		if err := rows.Scan(&l.ID, &l.Title, &author, &finished, &winner); err != nil {
+			return o, err
+		}
+		// те же правила, что в checkLotComplaint
+		if finished && winner > 0 && ((uid == author && target == winner) || (uid == winner && target == author)) {
+			l.Types = append(l.Types, model.ComplaintNoContact)
+		}
+		if target == author {
+			l.Types = append(l.Types, model.ComplaintProhibited)
+		} else {
+			l.Types = append(l.Types, model.ComplaintSuspicious)
+		}
+		l.Types = append(l.Types, model.ComplaintOther)
+		o.Lots = append(o.Lots, l)
+	}
+	return o, rows.Err()
+}
+
+// forTarget убирает из жалобы то, чего не видит тот, на кого пожаловались: описание, доказательства и — кроме
+// жалоб на аукцион, где стороны и так известны, — кто её подал.
+func forTarget(c model.Complaint) model.Complaint {
+	c.Description, c.MessagesCount, c.DialogID, c.TargetWas = "", 0, nil, ""
+	if c.Category != model.CategoryAuction {
+		c.Author = model.PublicRef{}
+	}
+	return c
+}
+
 // GetComplaint — жалоба глазами viewer: автор (и администратор, admin = true) видит всё, тот, на кого
 // жаловались, — без описания и доказательств. Остальным — ErrNotFound.
 func (q *Queries) GetComplaint(ctx context.Context, viewer, id int64, admin bool) (model.Complaint, error) {
@@ -262,11 +426,14 @@ func (q *Queries) GetComplaint(ctx context.Context, viewer, id int64, admin bool
 		return c, mapErr(err)
 	}
 	switch {
-	case admin || viewer == c.Author.ID:
+	case admin:
+		c.Mine = true
+		err = adminEvidence(ctx, q.db, &c)
+	case viewer == c.Author.ID:
 		c.Mine = true
 		err = complaintEvidence(ctx, q.db, &c)
 	case viewer == c.Target.ID:
-		c.Description, c.MessagesCount = "", 0
+		c = forTarget(c)
 	default:
 		return model.Complaint{}, ErrNotFound
 	}
@@ -295,7 +462,7 @@ func (q *Queries) MyComplaints(ctx context.Context, uid int64, limit, offset int
 		}
 		c.Mine = c.Author.ID == uid
 		if !c.Mine {
-			c.Description, c.MessagesCount = "", 0
+			c = forTarget(c)
 		}
 		out = append(out, c)
 	}
@@ -312,6 +479,9 @@ func (q *Queries) ListComplaints(ctx context.Context, f model.ComplaintFilter, l
 	}
 	if f.Status != "" {
 		conds = append(conds, "c.status = "+next(f.Status))
+	}
+	if f.Category != "" {
+		conds = append(conds, "c.category = "+next(f.Category))
 	}
 	if f.Type != "" {
 		conds = append(conds, "c.type = "+next(f.Type))
@@ -382,11 +552,11 @@ func (q *Queries) ResolveComplaint(ctx context.Context, adminID, id int64, d Com
 	defer tx.Rollback()
 
 	var lotID, author, target int64
-	var typ, status, title string
+	var category, typ, status, lotTitle string
 	err = tx.QueryRowContext(ctx, `
-		SELECT c.lot_id, c.author_id, c.target_id, c.type, c.status, l.title
-		FROM complaints c JOIN lots l ON l.id = c.lot_id
-		WHERE c.id = $1 FOR UPDATE OF c`, id).Scan(&lotID, &author, &target, &typ, &status, &title)
+		SELECT COALESCE(c.lot_id, 0), c.author_id, c.target_id, c.category, c.type, c.status, COALESCE(l.title, '')
+		FROM complaints c LEFT JOIN lots l ON l.id = c.lot_id
+		WHERE c.id = $1 FOR UPDATE OF c`, id).Scan(&lotID, &author, &target, &category, &typ, &status, &lotTitle)
 	if err != nil {
 		return res, mapErr(err)
 	}
@@ -397,6 +567,10 @@ func (q *Queries) ResolveComplaint(ctx context.Context, adminID, id int64, d Com
 		return res, model.Errf(409, "forbidden_target", "Нельзя применить санкции к самому себе")
 	}
 
+	subject := "«" + model.ComplaintTitle(category, typ) + "»" // о чём жалоба — для уведомлений и истории рейтинга
+	if lotID > 0 {
+		subject += " по лоту «" + lotTitle + "»"
+	}
 	newStatus := model.ComplaintRejected
 	var delta sql.NullInt64
 	var sanction sql.NullString
@@ -417,7 +591,7 @@ func (q *Queries) ResolveComplaint(ctx context.Context, adminID, id int64, d Com
 			if !failed && s.RatingComplaintPenalty > 0 {
 				o, err := changeRating(ctx, tx, s, RatingInput{
 					UserID: target, Delta: -s.RatingComplaintPenalty, Kind: model.RatingComplaint,
-					Reason: fmt.Sprintf("Подтверждённая жалоба «%s» по лоту «%s»", model.ComplaintTypeLabel(typ), title),
+					Reason: "Подтверждённая жалоба " + subject,
 					LotID:  lotID, ComplaintID: id, ActorID: adminID,
 				})
 				if err != nil {
@@ -458,7 +632,7 @@ func (q *Queries) ResolveComplaint(ctx context.Context, adminID, id int64, d Com
 		WHERE id = $1`, id, newStatus, adminID, d.Comment, delta, sanction, until); err != nil {
 		return res, mapErr(err)
 	}
-	ev := map[string]any{"complaintId": id, "type": typ, "decision": newStatus, "comment": d.Comment, "authorId": author}
+	ev := map[string]any{"complaintId": id, "category": category, "type": typ, "decision": newStatus, "comment": d.Comment, "authorId": author}
 	if delta.Valid {
 		ev["ratingDelta"] = delta.Int64
 	}
@@ -471,17 +645,17 @@ func (q *Queries) ResolveComplaint(ctx context.Context, adminID, id int64, d Com
 		return res, err
 	}
 
-	label := model.ComplaintTypeLabel(typ)
 	verdict := "отклонена"
 	if d.Accept {
 		verdict = "принята"
 	}
+	body := subject + ". Комментарий администратора: " + d.Comment
 	notes := []NewNotification{
 		{UserID: author, Type: model.NoteComplaintResult, Title: "Ваша жалоба " + verdict,
-			Body:  fmt.Sprintf("«%s» по лоту «%s». Комментарий администратора: %s", label, title, d.Comment),
+			Body:  body,
 			LotID: lotID, ComplaintID: id},
 		{UserID: target, Type: model.NoteComplaintResult, Title: "Жалоба на вас " + verdict,
-			Body:  fmt.Sprintf("«%s» по лоту «%s». Комментарий администратора: %s", label, title, d.Comment),
+			Body:  body,
 			LotID: lotID, ComplaintID: id},
 	}
 	for _, n := range notes {
@@ -495,7 +669,7 @@ func (q *Queries) ResolveComplaint(ctx context.Context, adminID, id int64, d Com
 	if err != nil {
 		return res, mapErr(err)
 	}
-	if err := complaintEvidence(ctx, tx, &c); err != nil {
+	if err := adminEvidence(ctx, tx, &c); err != nil {
 		return res, err
 	}
 	c.Mine = true
