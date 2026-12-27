@@ -272,7 +272,7 @@ func (q *Queries) getLotRaw(ctx context.Context, viewer, id int64) (model.Lot, e
 		}
 		if otherID > 0 {
 			c := model.Contact{Role: role, UserID: otherID}
-			err := q.db.QueryRowContext(ctx, `SELECT name FROM users WHERE id = $1`, otherID).Scan(&c.Name)
+			err := q.db.QueryRowContext(ctx, `SELECT username FROM users WHERE id = $1`, otherID).Scan(&c.Username)
 			if err == nil {
 				lo, hi := orderedPair(viewer, otherID)
 				var dialog int64

@@ -30,7 +30,7 @@ type NewComplaint struct {
 const complaintSelect = `
 SELECT c.id, c.lot_id, l.title, c.type, c.status, c.description, c.created_at, c.resolved_at, c.resolved_by,
        COALESCE(c.resolution, ''), c.rating_delta, COALESCE(c.sanction, ''), c.sanction_until,
-       a.id, a.username, a.name, t.id, t.username, t.name,
+       a.id, a.username, t.id, t.username,
        (SELECT COUNT(*) FROM complaint_messages m WHERE m.complaint_id = c.id)
 FROM complaints c
 JOIN lots l ON l.id = c.lot_id
@@ -44,7 +44,7 @@ func scanComplaint(row interface{ Scan(...any) error }) (model.Complaint, error)
 	var resolvedBy, delta sql.NullInt64
 	err := row.Scan(&c.ID, &c.LotID, &c.LotTitle, &c.Type, &c.Status, &c.Description, &created, &resolvedAt, &resolvedBy,
 		&c.Resolution, &delta, &c.Sanction, &until,
-		&c.Author.ID, &c.Author.Username, &c.Author.Name, &c.Target.ID, &c.Target.Username, &c.Target.Name,
+		&c.Author.ID, &c.Author.Username, &c.Target.ID, &c.Target.Username,
 		&c.MessagesCount)
 	if err != nil {
 		return c, err
@@ -478,10 +478,10 @@ func (q *Queries) ResolveComplaint(ctx context.Context, adminID, id int64, d Com
 	}
 	notes := []NewNotification{
 		{UserID: author, Type: model.NoteComplaintResult, Title: "Ваша жалоба " + verdict,
-			Body: fmt.Sprintf("«%s» по лоту «%s». Комментарий администратора: %s", label, title, d.Comment),
+			Body:  fmt.Sprintf("«%s» по лоту «%s». Комментарий администратора: %s", label, title, d.Comment),
 			LotID: lotID, ComplaintID: id},
 		{UserID: target, Type: model.NoteComplaintResult, Title: "Жалоба на вас " + verdict,
-			Body: fmt.Sprintf("«%s» по лоту «%s». Комментарий администратора: %s", label, title, d.Comment),
+			Body:  fmt.Sprintf("«%s» по лоту «%s». Комментарий администратора: %s", label, title, d.Comment),
 			LotID: lotID, ComplaintID: id},
 	}
 	for _, n := range notes {

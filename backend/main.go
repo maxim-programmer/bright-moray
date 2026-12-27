@@ -69,7 +69,7 @@ func main() {
 	h.StartSessionCleanup(cleanupCtx)
 	h.StartNotificationCleanup(cleanupCtx) // удаление старых уведомлений
 	h.StartMaintenance(cleanupCtx)         // снятие заморозок по сроку, автозасчёт сделок
-	h.StartLotScheduler(cleanupCtx) // старт одобренных лотов по расписанию и фиксация завершённых аукционов
+	h.StartLotScheduler(cleanupCtx)        // старт одобренных лотов по расписанию и фиксация завершённых аукционов
 
 	mux := http.NewServeMux()
 	handler.SetupRoutes(mux, h)

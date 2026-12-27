@@ -20,7 +20,6 @@ type User struct {
 	ID        int64  `json:"id"`
 	Username  string `json:"username"`
 	Password  string `json:"-"`
-	Name      string `json:"name"`
 	DormID    int16  `json:"dormId"` // 0 — общежитие не выбрано (у администратора, созданного через терминал)
 	CreatedAt int64  `json:"createdAt"`
 	Role      string `json:"role"`   // user | admin
@@ -59,7 +58,7 @@ type Subcategory struct {
 
 type Contact struct {
 	Role     string     `json:"role"` // «Победитель» или «Продавец»
-	Name     string     `json:"name"`
+	Username string     `json:"username"`
 	UserID   int64      `json:"userId"`             // с ним можно открыть диалог: POST /api/chat/dialogs { userId }
 	DialogID *int64     `json:"dialogId,omitempty"` // диалог уже есть (создаётся автоматически после аукциона)
 	Deal     *DealState `json:"deal,omitempty"`     // сделка по лоту глазами смотрящего
@@ -77,23 +76,23 @@ type LotImage struct {
 }
 
 type Lot struct {
-	ID             int64    `json:"id"`
-	Title          string   `json:"title"`
-	Description    string   `json:"description"`
-	Image          string   `json:"image"` // главное фото (полный размер)
-	Thumb          string   `json:"thumb"` // его миниатюра для каталога
-	Category       string   `json:"category"`
-	Subcategory    string   `json:"subcategory"`
-	AuthorID       int64    `json:"authorId"`
-	AuthorUsername string   `json:"authorUsername"`
-	DormID         int16    `json:"dormId"` // общежитие автора
-	StartPrice     int      `json:"startPrice"`
-	Step           int      `json:"step"`
-	CurrentPrice   int      `json:"currentPrice"`
-	MinBid         int      `json:"minBid"`
-	BidsCount      int      `json:"bidsCount"`
-	LeaderID       *int64   `json:"leaderId"`
-	MyMaxBid       int      `json:"myMaxBid"` // 0 — если ставок нет или не авторизован
+	ID             int64  `json:"id"`
+	Title          string `json:"title"`
+	Description    string `json:"description"`
+	Image          string `json:"image"` // главное фото (полный размер)
+	Thumb          string `json:"thumb"` // его миниатюра для каталога
+	Category       string `json:"category"`
+	Subcategory    string `json:"subcategory"`
+	AuthorID       int64  `json:"authorId"`
+	AuthorUsername string `json:"authorUsername"`
+	DormID         int16  `json:"dormId"` // общежитие автора
+	StartPrice     int    `json:"startPrice"`
+	Step           int    `json:"step"`
+	CurrentPrice   int    `json:"currentPrice"`
+	MinBid         int    `json:"minBid"`
+	BidsCount      int    `json:"bidsCount"`
+	LeaderID       *int64 `json:"leaderId"`
+	MyMaxBid       int    `json:"myMaxBid"` // 0 — если ставок нет или не авторизован
 	// MyComplaintID — моя жалоба по этому лоту (одна на лот): после окончания торгов
 	MyComplaintID *int64   `json:"myComplaintId,omitempty"`
 	CreatedAt     int64    `json:"createdAt"`
@@ -139,7 +138,6 @@ type Stats struct {
 // идентификаторов и сведений о блокировке аккаунта.
 type PublicProfile struct {
 	Username   string             `json:"username"`
-	Name       string             `json:"name"`
 	Dorm       string             `json:"dorm"`
 	Stats      PublicProfileStats `json:"stats"`
 	ActiveLots []Lot              `json:"activeLots"`

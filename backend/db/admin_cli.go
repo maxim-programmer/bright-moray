@@ -23,12 +23,6 @@ type CLIResult struct {
 	Unblock  bool // у пользователя снята блокировка (администратор не может быть заблокирован)
 }
 
-// CLIProfile — необязательные данные нового администратора. Пустые поля не сохраняются
-// (имя заменяется значением по умолчанию).
-type CLIProfile struct {
-	Name string
-}
-
 // CLIUserExists сообщает, есть ли пользователь с таким логином (без учёта регистра).
 func (q *Queries) CLIUserExists(ctx context.Context, username string) (bool, error) {
 	var ok bool
@@ -39,9 +33,8 @@ func (q *Queries) CLIUserExists(ctx context.Context, username string) (bool, err
 
 // CLIGrantAdmin реализует «make admin-create»: создаёт пользователя с ролью admin или, если
 // пользователь с таким логином уже есть, повышает его до администратора. В обоих случаях
-// сохраняется переданный хеш пароля; у существующего аккаунта при этом отзываются все сессии,
-// а profile не используется (его данные не трогаем).
-func (q *Queries) CLIGrantAdmin(ctx context.Context, username, passwordHash string, profile CLIProfile) (CLIResult, error) {
+// сохраняется переданный хеш пароля; у существующего аккаунта при этом отзываются все сессии.
+func (q *Queries) CLIGrantAdmin(ctx context.Context, username, passwordHash string) (CLIResult, error) {
 	var res CLIResult
 	tx, err := q.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -57,19 +50,15 @@ func (q *Queries) CLIGrantAdmin(ctx context.Context, username, passwordHash stri
 		Scan(&id, &role, &stored, &blocked)
 	switch {
 	case err == sql.ErrNoRows:
-		name := profile.Name
-		if name == "" {
-			name = "Администратор"
-		}
 		if err := tx.QueryRowContext(ctx,
-			`INSERT INTO users (username, password, name, role) VALUES ($1, $2, $3, 'admin') RETURNING id`,
-			username, passwordHash, name).Scan(&id); err != nil {
+			`INSERT INTO users (username, password, role) VALUES ($1, $2, 'admin') RETURNING id`,
+			username, passwordHash).Scan(&id); err != nil {
 			return res, mapErr(err)
 		}
 		res = CLIResult{Action: CLICreated, UserID: id, Username: username}
 		if err := insertEvent(ctx, tx, EventInput{
 			Type: model.EvAdminCLICreated, UserID: id, ByAdmin: true,
-			Details: map[string]any{"username": username, "name": name},
+			Details: map[string]any{"username": username},
 		}); err != nil {
 			return res, err
 		}

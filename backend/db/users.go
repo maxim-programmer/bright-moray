@@ -9,7 +9,7 @@ import (
 )
 
 // У администратора, созданного через терминал, общежития может не быть (NULL).
-const userCols = `id, username, password, name, COALESCE(dorm_id, 0), created_at, role, blocked_at IS NOT NULL,
+const userCols = `id, username, password, COALESCE(dorm_id, 0), created_at, role, blocked_at IS NOT NULL,
 	` + frozenNowSQL + `, CASE WHEN ` + frozenNowSQL + ` THEN frozen_until END, COALESCE(frozen_reason, ''), rating`
 
 // frozenNowSQL — заморозка действует сейчас: срок (если задан) ещё не вышел. Снимает заморозку
@@ -21,7 +21,7 @@ func scanUser(row interface{ Scan(...any) error }) (model.User, error) {
 	var u model.User
 	var created time.Time
 	var until sql.NullTime
-	err := row.Scan(&u.ID, &u.Username, &u.Password, &u.Name, &u.DormID, &created, &u.Role, &u.Blocked,
+	err := row.Scan(&u.ID, &u.Username, &u.Password, &u.DormID, &created, &u.Role, &u.Blocked,
 		&u.Frozen, &until, &u.FrozenReason, &u.Rating)
 	u.CreatedAt = ms(created)
 	if until.Valid {
@@ -35,12 +35,12 @@ func scanUser(row interface{ Scan(...any) error }) (model.User, error) {
 }
 
 // CreateUser создаёт пользователя со стартовым рейтингом из настроек (rating_start).
-func (q *Queries) CreateUser(ctx context.Context, username, passwordHash, name string, dormID int16) (model.User, error) {
+func (q *Queries) CreateUser(ctx context.Context, username, passwordHash string, dormID int16) (model.User, error) {
 	return scanUser(q.db.QueryRowContext(ctx,
-		`INSERT INTO users AS u (username, password, name, dorm_id, rating)
-		 VALUES ($1, $2, $3, $4, COALESCE((SELECT value FROM settings WHERE key = '`+keyRatingStart+`'), $5)::integer)
+		`INSERT INTO users AS u (username, password, dorm_id, rating)
+		 VALUES ($1, $2, $3, COALESCE((SELECT value FROM settings WHERE key = '`+keyRatingStart+`'), $4)::integer)
 		 RETURNING `+userCols,
-		username, passwordHash, name, dormID, model.DefaultRatingStart))
+		username, passwordHash, dormID, model.DefaultRatingStart))
 }
 
 // GetUserByUsername ищет без учёта регистра.
@@ -59,9 +59,9 @@ func (q *Queries) GetUserByID(ctx context.Context, id int64) (model.User, error)
 func (q *Queries) GetPublicProfile(ctx context.Context, id int64) (model.PublicProfile, error) {
 	var p model.PublicProfile
 	err := q.db.QueryRowContext(ctx, `
-		SELECT u.username, u.name, COALESCE(d.name, '')
+		SELECT u.username, COALESCE(d.name, '')
 		FROM users u LEFT JOIN dorms d ON d.id = u.dorm_id
-		WHERE u.id = $1`, id).Scan(&p.Username, &p.Name, &p.Dorm)
+		WHERE u.id = $1`, id).Scan(&p.Username, &p.Dorm)
 	if err != nil {
 		return p, mapErr(err)
 	}
@@ -85,10 +85,10 @@ func (q *Queries) GetPublicProfile(ctx context.Context, id int64) (model.PublicP
 	return p, nil
 }
 
-func (q *Queries) UpdateProfile(ctx context.Context, id int64, name string, dormID int16) (model.User, error) {
+func (q *Queries) UpdateProfile(ctx context.Context, id int64, dormID int16) (model.User, error) {
 	return scanUser(q.db.QueryRowContext(ctx,
-		`UPDATE users AS u SET name = $1, dorm_id = $2 WHERE id = $3 RETURNING `+userCols,
-		name, dormID, id))
+		`UPDATE users AS u SET dorm_id = $1 WHERE id = $2 RETURNING `+userCols,
+		dormID, id))
 }
 
 func (q *Queries) ChangeUsername(ctx context.Context, id int64, newUsername string) (model.User, error) {

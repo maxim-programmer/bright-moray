@@ -60,9 +60,9 @@ func changeRating(ctx context.Context, tx *sql.Tx, s model.Settings, in RatingIn
 	}
 	note, err := notify(ctx, tx, NewNotification{
 		UserID: in.UserID, Type: model.NoteRatingChanged,
-		Title:  fmt.Sprintf("Рейтинг %+d", in.Delta),
-		Body:   fmt.Sprintf("%s. Теперь ваш рейтинг: %d.", in.Reason, next),
-		LotID:  in.LotID, ComplaintID: in.ComplaintID,
+		Title: fmt.Sprintf("Рейтинг %+d", in.Delta),
+		Body:  fmt.Sprintf("%s. Теперь ваш рейтинг: %d.", in.Reason, next),
+		LotID: in.LotID, ComplaintID: in.ComplaintID,
 	})
 	if err != nil {
 		return out, err

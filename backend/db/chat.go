@@ -143,7 +143,7 @@ const chatDialogSelect = `
 SELECT d.id, d.created_at, d.last_message_at,
        p.last_read_id, p.blocked_at IS NOT NULL,
        o.last_read_id, o.blocked_at IS NOT NULL,
-       u.id, u.username, u.name,
+       u.id, u.username,
        m.id, m.sender_id, m.kind, m.body, m.lot_id, m.created_at,
        (SELECT COUNT(*) FROM chat_messages x
          WHERE x.dialog_id = d.id AND x.id > p.last_read_id AND x.sender_id IS DISTINCT FROM p.user_id)
@@ -162,7 +162,7 @@ func scanChatDialog(row interface{ Scan(...any) error }) (model.ChatDialog, erro
 	var mCreated sql.NullTime
 	err := row.Scan(&d.ID, &created, &updated,
 		&d.MyReadID, &d.BlockedByMe, &d.PeerReadID, &d.BlockedMe,
-		&d.Peer.ID, &d.Peer.Username, &d.Peer.Name,
+		&d.Peer.ID, &d.Peer.Username,
 		&mID, &mSender, &mKind, &mBody, &mLot, &mCreated, &d.Unread)
 	if err != nil {
 		return d, err
@@ -270,18 +270,18 @@ func (q *Queries) ChatMessages(ctx context.Context, uid, dialogID, before int64,
 	return h, nil
 }
 
-// SearchChatUsers ищет по имени и никнейму среди пользователей (без самого пользователя и заблокированных).
+// SearchChatUsers ищет по никнейму среди пользователей (без самого пользователя и заблокированных).
 // Пустой запрос — первые по алфавиту.
 func (q *Queries) SearchChatUsers(ctx context.Context, uid int64, query string) ([]model.ChatUser, error) {
 	query = strings.TrimSpace(query)
 	pat := "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(query) + "%"
 	rows, err := q.db.QueryContext(ctx, `
-		SELECT u.id, u.username, u.name,
+		SELECT u.id, u.username,
 		       (SELECT d.id FROM chat_dialogs d WHERE d.user_lo = LEAST(u.id, $1::bigint) AND d.user_hi = GREATEST(u.id, $1::bigint))
 		FROM users u
 		WHERE u.id <> $1::bigint AND u.blocked_at IS NULL
-		  AND ($2::text = '' OR u.username ILIKE $3 OR u.name ILIKE $3)
-		ORDER BY lower(u.name), u.id LIMIT $4`, uid, query, pat, model.ChatSearchLimit)
+		  AND ($2::text = '' OR u.username ILIKE $3)
+		ORDER BY lower(u.username), u.id LIMIT $4`, uid, query, pat, model.ChatSearchLimit)
 	if err != nil {
 		return nil, err
 	}
@@ -290,7 +290,7 @@ func (q *Queries) SearchChatUsers(ctx context.Context, uid int64, query string) 
 	for rows.Next() {
 		var u model.ChatUser
 		var dialog sql.NullInt64
-		if err := rows.Scan(&u.ID, &u.Username, &u.Name, &dialog); err != nil {
+		if err := rows.Scan(&u.ID, &u.Username, &dialog); err != nil {
 			return nil, err
 		}
 		if dialog.Valid {
@@ -511,7 +511,7 @@ func createAuctionChat(ctx context.Context, ex chatDB, lotID, author, winner int
 		return nil, nil
 	}
 	var winnerName string
-	if err := ex.QueryRowContext(ctx, `SELECT name FROM users WHERE id = $1`, winner).Scan(&winnerName); err != nil {
+	if err := ex.QueryRowContext(ctx, `SELECT username FROM users WHERE id = $1`, winner).Scan(&winnerName); err != nil {
 		return nil, mapErr(err)
 	}
 	dialogID, err := ensureDialog(ctx, ex, author, winner)

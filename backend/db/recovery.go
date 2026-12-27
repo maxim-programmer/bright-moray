@@ -55,17 +55,17 @@ func insertRecoveryCodes(ctx context.Context, tx *sql.Tx, uid int64, hashes [][]
 
 // RegisterUser создаёт пользователя (как CreateUser) вместе с его кодами восстановления — в одной транзакции:
 // аккаунта без кодов, которые пользователь уже увидел на экране, не бывает.
-func (q *Queries) RegisterUser(ctx context.Context, username, passwordHash, name string, dormID int16, codeHashes [][]byte) (model.User, error) {
+func (q *Queries) RegisterUser(ctx context.Context, username, passwordHash string, dormID int16, codeHashes [][]byte) (model.User, error) {
 	tx, err := q.db.BeginTx(ctx, nil)
 	if err != nil {
 		return model.User{}, err
 	}
 	defer tx.Rollback()
 	u, err := scanUser(tx.QueryRowContext(ctx,
-		`INSERT INTO users AS u (username, password, name, dorm_id, rating)
-		 VALUES ($1, $2, $3, $4, COALESCE((SELECT value FROM settings WHERE key = '`+keyRatingStart+`'), $5)::integer)
+		`INSERT INTO users AS u (username, password, dorm_id, rating)
+		 VALUES ($1, $2, $3, COALESCE((SELECT value FROM settings WHERE key = '`+keyRatingStart+`'), $4)::integer)
 		 RETURNING `+userCols,
-		username, passwordHash, name, dormID, model.DefaultRatingStart))
+		username, passwordHash, dormID, model.DefaultRatingStart))
 	if err != nil {
 		return u, err
 	}

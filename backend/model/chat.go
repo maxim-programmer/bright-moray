@@ -36,7 +36,6 @@ const (
 type ChatPeer struct {
 	ID       int64  `json:"id"`
 	Username string `json:"username"`
-	Name     string `json:"name"`
 }
 
 // ChatMessage — сообщение диалога. SenderID = null у системных сообщений.
@@ -69,7 +68,6 @@ type ChatDialog struct {
 type ChatUser struct {
 	ID       int64  `json:"id"`
 	Username string `json:"username"`
-	Name     string `json:"name"`
 	DialogID *int64 `json:"dialogId,omitempty"` // диалог уже есть
 }
 

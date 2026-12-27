@@ -21,7 +21,7 @@ import (
 
 const chatReportSelect = `
 SELECT r.id, r.dialog_id, r.status, r.reason, r.created_at, r.resolved_at, r.resolved_by, COALESCE(r.resolution, ''),
-       a.id, a.username, a.name, b.id, b.username, b.name,
+       a.id, a.username, b.id, b.username,
        (SELECT COUNT(*) FROM chat_report_messages m WHERE m.report_id = r.id)
 FROM chat_reports r
 JOIN users a ON a.id = r.reporter_id
@@ -34,8 +34,8 @@ func scanChatReport(row interface{ Scan(...any) error }) (model.ChatReport, erro
 	var resolvedAt sql.NullTime
 	var resolvedBy sql.NullInt64
 	err := row.Scan(&r.ID, &r.DialogID, &r.Status, &r.Reason, &created, &resolvedAt, &resolvedBy, &r.Resolution,
-		&r.Reporter.ID, &r.Reporter.Username, &r.Reporter.Name,
-		&r.Reported.ID, &r.Reported.Username, &r.Reported.Name, &r.Attached)
+		&r.Reporter.ID, &r.Reporter.Username,
+		&r.Reported.ID, &r.Reported.Username, &r.Attached)
 	if err != nil {
 		return r, err
 	}

@@ -32,7 +32,7 @@ func (q *Queries) BlockedReason(ctx context.Context, id int64) (string, error) {
 	return reason, mapErr(err)
 }
 
-const adminUserSelect = `SELECT u.id, u.username, u.name, COALESCE(u.dorm_id, 0), u.created_at,
+const adminUserSelect = `SELECT u.id, u.username, COALESCE(u.dorm_id, 0), u.created_at,
 	u.role, u.blocked_at, COALESCE(u.blocked_reason, ''), u.blocked_by,
 	u.frozen_at, COALESCE(u.frozen_reason, ''), u.frozen_by, u.frozen_until, u.frozen_auto, u.rating,
 	(SELECT COUNT(*) FROM lots WHERE author_id = u.id),
@@ -45,7 +45,7 @@ func scanAdminUser(row interface{ Scan(...any) error }) (model.AdminUser, error)
 	var created time.Time
 	var blockedAt, frozenAt, frozenUntil, last sql.NullTime
 	var blockedBy, frozenBy sql.NullInt64
-	err := row.Scan(&u.ID, &u.Username, &u.Name, &u.DormID, &created,
+	err := row.Scan(&u.ID, &u.Username, &u.DormID, &created,
 		&u.Role, &blockedAt, &u.BlockedReason, &blockedBy,
 		&frozenAt, &u.FrozenReason, &frozenBy, &frozenUntil, &u.FrozenAuto, &u.Rating,
 		&u.LotsCount, &u.BidsCount, &last)
@@ -96,7 +96,7 @@ func userWhere(f model.UserFilter) (string, []any) {
 	if q := strings.TrimSpace(f.Q); q != "" {
 		r := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 		p := next("%" + r.Replace(q) + "%")
-		cond := fmt.Sprintf("(u.username ILIKE %s OR u.name ILIKE %s", p, p)
+		cond := fmt.Sprintf("(u.username ILIKE %s", p)
 		if id, err := strconv.ParseInt(q, 10, 64); err == nil && id > 0 {
 			cond += " OR u.id = " + next(id)
 		}

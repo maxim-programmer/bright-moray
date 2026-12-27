@@ -47,7 +47,7 @@ func testQueries(t *testing.T) *Queries {
 func newUser(t *testing.T, q *Queries, dorm int16) model.User {
 	t.Helper()
 	n := testSeq.Add(1)
-	u, err := q.CreateUser(context.Background(), fmt.Sprintf("t%d_%d", time.Now().UnixNano(), n), "hash", fmt.Sprintf("Тест %d", n), dorm)
+	u, err := q.CreateUser(context.Background(), fmt.Sprintf("t%d_%d", time.Now().UnixNano(), n), "hash", dorm)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -280,13 +280,15 @@ func TestChatDialogsAndSearchAreAvailableAcrossDorms(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	users, err := q.SearchChatUsers(ctx, a.ID, "")
-	if err != nil {
-		t.Fatal(err)
-	}
 	seen := map[int64]bool{}
-	for _, u := range users {
-		seen[u.ID] = true
+	for _, name := range []string{a.Username, other.Username, banned.Username} {
+		users, err := q.SearchChatUsers(ctx, a.ID, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, u := range users {
+			seen[u.ID] = true
+		}
 	}
 	if seen[a.ID] || !seen[other.ID] || seen[banned.ID] {
 		t.Errorf("ожидались пользователи из других общежитий, кроме себя и заблокированных: self=%v other=%v banned=%v", seen[a.ID], seen[other.ID], seen[banned.ID])
@@ -372,7 +374,7 @@ func TestAuctionFinishCreatesDialog(t *testing.T) {
 	if m.Kind != model.ChatKindSystem || m.SenderID != nil || m.LotID == nil || *m.LotID != lot {
 		t.Errorf("системное сообщение: %+v", m)
 	}
-	for _, want := range []string{"Велосипед", winner.Name, "1\u00a0500\u00a0₽"} {
+	for _, want := range []string{"Велосипед", winner.Username, "1\u00a0500\u00a0₽"} {
 		if !strings.Contains(m.Body, want) {
 			t.Errorf("в тексте %q нет %q", m.Body, want)
 		}

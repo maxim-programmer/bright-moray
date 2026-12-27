@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
-	"unicode/utf8"
 
 	"go.uber.org/zap"
 	"golang.org/x/crypto/bcrypt"
@@ -31,13 +30,6 @@ func validUsername(s string) string {
 	return ""
 }
 
-func validName(s string) string {
-	if n := utf8.RuneCountInString(s); n < 1 || n > 100 {
-		return "Имя: от 1 до 100 символов"
-	}
-	return ""
-}
-
 // bcrypt учитывает только первые 72 байта — длиннее не принимаем.
 func validPassword(s string) string {
 	if len(s) < 6 {
@@ -50,7 +42,6 @@ func validPassword(s string) string {
 }
 
 type registerReq struct {
-	Name     string `json:"name"`
 	Username string `json:"username"`
 	DormID   int16  `json:"dormId"`
 	Password string `json:"password"`
@@ -62,14 +53,13 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &req) {
 		return
 	}
-	req.Name = strings.TrimSpace(req.Name)
 	req.Username = strings.TrimSpace(req.Username)
 
-	if req.Name == "" || req.Username == "" || req.Password == "" || req.DormID == 0 {
+	if req.Username == "" || req.Password == "" || req.DormID == 0 {
 		writeError(w, http.StatusBadRequest, "validation", "Заполните все поля")
 		return
 	}
-	for _, msg := range []string{validName(req.Name), validUsername(req.Username), validPassword(req.Password)} {
+	for _, msg := range []string{validUsername(req.Username), validPassword(req.Password)} {
 		if msg != "" {
 			writeError(w, http.StatusBadRequest, "validation", msg)
 			return
@@ -91,7 +81,7 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, err)
 		return
 	}
-	user, err := h.q.RegisterUser(r.Context(), req.Username, string(hash), req.Name, req.DormID, codeHashes)
+	user, err := h.q.RegisterUser(r.Context(), req.Username, string(hash), req.DormID, codeHashes)
 	switch {
 	case errors.Is(err, db.ErrConflict):
 		writeError(w, http.StatusConflict, "username_taken", "Такой никнейм уже занят")
@@ -105,7 +95,7 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 	}
 	h.logEvent(r, db.EventInput{
 		Type: model.EvUserRegistered, UserID: user.ID, ActorID: user.ID,
-		Details: map[string]any{"username": user.Username, "name": user.Name},
+		Details: map[string]any{"username": user.Username},
 	})
 	if err := h.startSession(w, r, user.ID); err != nil {
 		fail(w, r, err)
@@ -183,8 +173,7 @@ func (h *Handler) Me(w http.ResponseWriter, r *http.Request, uid int64) {
 }
 
 type profileReq struct {
-	Name   string `json:"name"`
-	DormID int16  `json:"dormId"`
+	DormID int16 `json:"dormId"`
 }
 
 func (h *Handler) UpdateProfile(w http.ResponseWriter, r *http.Request, uid int64) {
@@ -192,16 +181,11 @@ func (h *Handler) UpdateProfile(w http.ResponseWriter, r *http.Request, uid int6
 	if !decode(w, r, &req) {
 		return
 	}
-	req.Name = strings.TrimSpace(req.Name)
-	if req.Name == "" || req.DormID == 0 {
-		writeError(w, http.StatusBadRequest, "validation", "Заполните все поля")
+	if req.DormID == 0 {
+		writeError(w, http.StatusBadRequest, "validation", "Выберите общежитие из списка")
 		return
 	}
-	if msg := validName(req.Name); msg != "" {
-		writeError(w, http.StatusBadRequest, "validation", msg)
-		return
-	}
-	user, err := h.q.UpdateProfile(r.Context(), uid, req.Name, req.DormID)
+	user, err := h.q.UpdateProfile(r.Context(), uid, req.DormID)
 	switch {
 	case errors.Is(err, db.ErrBadRef):
 		writeError(w, http.StatusBadRequest, "validation", "Выберите общежитие из списка")

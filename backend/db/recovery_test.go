@@ -17,7 +17,7 @@ func TestResetPasswordByCode(t *testing.T) {
 	q, ctx := testQueries(t), context.Background()
 	username := fmt.Sprintf("rec%d", time.Now().UnixNano())
 	hashes := [][]byte{testCodeHash("first"), testCodeHash("second")}
-	u, err := q.RegisterUser(ctx, username, "old-hash", "Тест", 9001, hashes)
+	u, err := q.RegisterUser(ctx, username, "old-hash", 9001, hashes)
 	if err != nil {
 		t.Fatal(err)
 	}

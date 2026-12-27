@@ -15,7 +15,6 @@ import (
 	"os/exec"
 	"regexp"
 	"strings"
-	"unicode/utf8"
 
 	"golang.org/x/crypto/bcrypt"
 )
@@ -25,8 +24,6 @@ import (
 var usernameRe = regexp.MustCompile(`^[\p{L}\p{N}_.-]{3,32}$`)
 
 const (
-	defaultName  = "Администратор"
-	maxNameLen   = 200 // users.name VARCHAR(200)
 	minPassLen   = 6
 	maxPassBytes = 72 // предел bcrypt
 )
@@ -77,26 +74,10 @@ func (c *Console) readSecret(prompt string) (string, error) {
 	return c.readLine(prompt)
 }
 
-// readOptional читает необязательное поле: пустая строка и конец ввода означают «пропустить».
-func (c *Console) readOptional(prompt string) string {
-	line, err := c.readLine(prompt)
-	if err != nil {
-		return ""
-	}
-	return strings.TrimSpace(line)
-}
-
 // ValidateUsername проверяет логин; возвращает текст ошибки или "".
 func ValidateUsername(s string) string {
 	if !usernameRe.MatchString(s) {
 		return "Username: 3–32 символа — буквы, цифры, «_», «.» и «-»"
-	}
-	return ""
-}
-
-func validateName(s string) string {
-	if utf8.RuneCountInString(s) > maxNameLen {
-		return "Имя не длиннее 200 символов"
 	}
 	return ""
 }
@@ -128,7 +109,7 @@ func (c *Console) askUsername() (string, error) {
 //  1. запрашивает username;
 //  2. запрашивает пароль;
 //  3. проверяет, существует ли пользователь с таким username;
-//  4. нет — запрашивает имя (необязательно) и создаёт пользователя с ролью admin;
+//  4. нет — создаёт пользователя с ролью admin;
 //  5. есть — меняет его роль на admin (остальные данные не трогает);
 //  6. сохраняет хеш пароля в PostgreSQL.
 func Create(ctx context.Context, q *db.Queries, c *Console) error {
@@ -157,21 +138,15 @@ func Create(ctx context.Context, q *db.Queries, c *Console) error {
 	if err != nil {
 		return explain(err)
 	}
-	var profile db.CLIProfile
 	if !exists {
 		fmt.Fprintln(c.Out, "Пользователя с таким username нет — будет создан новый администратор.")
-		fmt.Fprintln(c.Out, "Имя необязательно: Enter — пропустить.")
-		profile.Name = c.readOptional("Имя [" + defaultName + "]: ")
-		if msg := validateName(profile.Name); msg != "" {
-			return errors.New(msg)
-		}
 	}
 
 	hash, err := bcrypt.GenerateFromPassword([]byte(pass), bcrypt.DefaultCost)
 	if err != nil {
 		return fmt.Errorf("хеширование пароля: %w", err)
 	}
-	res, err := q.CLIGrantAdmin(ctx, login, string(hash), profile)
+	res, err := q.CLIGrantAdmin(ctx, login, string(hash))
 	if err != nil {
 		return explain(err)
 	}

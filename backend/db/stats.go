@@ -112,7 +112,7 @@ func (q *Queries) GetOverallStats(ctx context.Context, f model.StatsFilter) (mod
 	rows, err = q.db.QueryContext(ctx, `
 		WITH lc AS (SELECT author_id AS uid, COUNT(*) AS n FROM lots WHERE `+inRange("created_at")+` GROUP BY 1),
 		bc AS (SELECT user_id AS uid, COUNT(*) AS n FROM bids WHERE `+inRange("created_at")+` GROUP BY 1)
-		SELECT u.id, u.username, u.name, COALESCE(lc.n, 0), COALESCE(bc.n, 0)
+		SELECT u.id, u.username, COALESCE(lc.n, 0), COALESCE(bc.n, 0)
 		FROM users u LEFT JOIN lc ON lc.uid = u.id LEFT JOIN bc ON bc.uid = u.id
 		WHERE COALESCE(lc.n, 0) + COALESCE(bc.n, 0) > 0
 		ORDER BY COALESCE(lc.n, 0) + COALESCE(bc.n, 0) DESC, u.id LIMIT 10`, from, to)
@@ -121,7 +121,7 @@ func (q *Queries) GetOverallStats(ctx context.Context, f model.StatsFilter) (mod
 	}
 	for rows.Next() {
 		var u model.UserActivityStat
-		if err := rows.Scan(&u.ID, &u.Username, &u.Name, &u.Lots, &u.Bids); err != nil {
+		if err := rows.Scan(&u.ID, &u.Username, &u.Lots, &u.Bids); err != nil {
 			rows.Close()
 			return s, err
 		}

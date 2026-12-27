@@ -153,7 +153,6 @@ type CategoryStat struct {
 type UserActivityStat struct {
 	ID       int64  `json:"id"`
 	Username string `json:"username"`
-	Name     string `json:"name"`
 	Lots     int    `json:"lots"`
 	Bids     int    `json:"bids"`
 	Score    int    `json:"score"` // lots + bids
@@ -210,5 +209,4 @@ type AuctionDetail struct {
 type PublicRef struct {
 	ID       int64  `json:"id"`
 	Username string `json:"username"`
-	Name     string `json:"name"`
 }
